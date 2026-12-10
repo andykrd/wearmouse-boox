@@ -1,0 +1,237 @@
+package com.andykrd.booxturner.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.CompactChip
+import androidx.wear.compose.material.Icon
+import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.PositionIndicator
+import androidx.wear.compose.material.Scaffold
+import androidx.wear.compose.material.Switch
+import androidx.wear.compose.material.Text
+import androidx.wear.compose.material.ToggleChip
+import androidx.wear.compose.material.ToggleChipDefaults
+import androidx.wear.tooling.preview.devices.WearDevices
+import com.andykrd.booxturner.R
+import com.andykrd.booxturner.model.ControlMode
+import com.andykrd.booxturner.model.KeyPreset
+import com.andykrd.booxturner.model.PageDirection
+import com.andykrd.booxturner.model.TurnerSettings
+
+@Composable
+fun SettingsScreen(
+    settings: TurnerSettings,
+    isConnected: Boolean,
+    onUpdateSettings: ((TurnerSettings) -> TurnerSettings) -> Unit,
+    onTestTurn: (PageDirection) -> Unit,
+    onOpenDevices: () -> Unit,
+    onBack: () -> Unit
+) {
+    val listState = rememberScalingLazyListState()
+
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+        positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
+    ) {
+        ScalingLazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            item {
+                CompactChip(
+                    onClick = onBack,
+                    label = { Text("Reader", fontSize = 12.sp) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_back),
+                            contentDescription = "Back"
+                        )
+                    },
+                    colors = ChipDefaults.secondaryChipColors(
+                        backgroundColor = Color(0xFF1E293B)
+                    )
+                )
+            }
+
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onUpdateSettings { it.copy(controlMode = it.controlMode.next()) }
+                    },
+                    label = { Text("Control mode", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = { Text(settings.controlMode.label, color = Color(0xFF38BDF8)) },
+                    icon = { Icon(painterResource(R.drawable.ic_touch), contentDescription = null) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
+                )
+            }
+
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onUpdateSettings { it.copy(keyPreset = it.keyPreset.next()) }
+                    },
+                    label = { Text("Boox keys", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = { Text(settings.keyPreset.label, color = Color(0xFF38BDF8)) },
+                    icon = { Icon(painterResource(R.drawable.ic_keyboard), contentDescription = null) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
+                )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CompactChip(
+                        modifier = Modifier.weight(1f),
+                        enabled = isConnected,
+                        onClick = { onTestTurn(PageDirection.PREVIOUS) },
+                        label = { Text("‹ Prev", fontSize = 11.sp) },
+                        colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF1F2937))
+                    )
+                    CompactChip(
+                        modifier = Modifier.weight(1f),
+                        enabled = isConnected,
+                        onClick = { onTestTurn(PageDirection.NEXT) },
+                        label = { Text("Next ›", fontSize = 11.sp) },
+                        colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF1F2937))
+                    )
+                }
+            }
+
+            item {
+                ToggleChip(
+                    modifier = Modifier.fillMaxWidth(),
+                    checked = settings.invertDirection,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(invertDirection = checked) }
+                    },
+                    label = { Text("Invert direction") },
+                    secondaryLabel = { Text("Swap Next / Prev") },
+                    toggleControl = { Switch(checked = settings.invertDirection) },
+                    colors = ToggleChipDefaults.toggleChipColors(
+                        uncheckedStartBackgroundColor = Color(0xFF111827),
+                        uncheckedEndBackgroundColor = Color(0xFF111827)
+                    )
+                )
+            }
+
+            item {
+                ToggleChip(
+                    modifier = Modifier.fillMaxWidth(),
+                    checked = settings.rotaryEnabled,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(rotaryEnabled = checked) }
+                    },
+                    label = { Text("Rotary bezel") },
+                    secondaryLabel = { Text("Turn pages by bezel") },
+                    toggleControl = { Switch(checked = settings.rotaryEnabled) },
+                    colors = ToggleChipDefaults.toggleChipColors(
+                        uncheckedStartBackgroundColor = Color(0xFF111827),
+                        uncheckedEndBackgroundColor = Color(0xFF111827)
+                    )
+                )
+            }
+
+            item {
+                ToggleChip(
+                    modifier = Modifier.fillMaxWidth(),
+                    checked = settings.hapticEnabled,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(hapticEnabled = checked) }
+                    },
+                    label = { Text("Vibration") },
+                    secondaryLabel = { Text("Tick / double-tick") },
+                    toggleControl = { Switch(checked = settings.hapticEnabled) },
+                    colors = ToggleChipDefaults.toggleChipColors(
+                        uncheckedStartBackgroundColor = Color(0xFF111827),
+                        uncheckedEndBackgroundColor = Color(0xFF111827)
+                    )
+                )
+            }
+
+            item {
+                ToggleChip(
+                    modifier = Modifier.fillMaxWidth(),
+                    checked = settings.keepScreenOn,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(keepScreenOn = checked) }
+                    },
+                    label = { Text("Keep screen on") },
+                    toggleControl = { Switch(checked = settings.keepScreenOn) },
+                    colors = ToggleChipDefaults.toggleChipColors(
+                        uncheckedStartBackgroundColor = Color(0xFF111827),
+                        uncheckedEndBackgroundColor = Color(0xFF111827)
+                    )
+                )
+            }
+
+            item {
+                ToggleChip(
+                    modifier = Modifier.fillMaxWidth(),
+                    checked = settings.dimScreen,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(dimScreen = checked) }
+                    },
+                    label = { Text("Night dim") },
+                    secondaryLabel = { Text("Min brightness") },
+                    toggleControl = { Switch(checked = settings.dimScreen) },
+                    colors = ToggleChipDefaults.toggleChipColors(
+                        uncheckedStartBackgroundColor = Color(0xFF111827),
+                        uncheckedEndBackgroundColor = Color(0xFF111827)
+                    )
+                )
+            }
+
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenDevices,
+                    label = { Text("Bluetooth devices") },
+                    icon = { Icon(painterResource(R.drawable.ic_bluetooth), contentDescription = null) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
+                )
+            }
+        }
+    }
+}
+
+@Preview(device = WearDevices.LARGE_ROUND, showSystemUi = true, name = "Settings")
+@Composable
+fun SettingsScreenPreview() {
+    MaterialTheme {
+        SettingsScreen(
+            settings = TurnerSettings(controlMode = ControlMode.SWIPES, keyPreset = KeyPreset.VOLUME),
+            isConnected = true,
+            onUpdateSettings = {},
+            onTestTurn = {},
+            onOpenDevices = {},
+            onBack = {}
+        )
+    }
+}

@@ -1,0 +1,63 @@
+package com.andykrd.booxturner.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.andykrd.booxturner.model.ControlMode
+import com.andykrd.booxturner.model.KeyPreset
+import com.andykrd.booxturner.model.TurnerSettings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+class TurnerPreferences(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _settings = MutableStateFlow(load())
+    val settings: StateFlow<TurnerSettings> = _settings.asStateFlow()
+
+    private fun load(): TurnerSettings {
+        val modeName = prefs.getString(KEY_CONTROL_MODE, ControlMode.SWIPES.name)
+        val presetName = prefs.getString(KEY_KEY_PRESET, KeyPreset.VOLUME.name)
+        return TurnerSettings(
+            controlMode = ControlMode.entries.firstOrNull { it.name == modeName } ?: ControlMode.SWIPES,
+            keyPreset = KeyPreset.entries.firstOrNull { it.name == presetName } ?: KeyPreset.VOLUME,
+            invertDirection = prefs.getBoolean(KEY_INVERT, false),
+            rotaryEnabled = prefs.getBoolean(KEY_ROTARY, true),
+            hapticEnabled = prefs.getBoolean(KEY_HAPTIC, true),
+            keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true),
+            dimScreen = prefs.getBoolean(KEY_DIM_SCREEN, false),
+            lastDeviceAddress = prefs.getString(KEY_LAST_ADDRESS, null),
+            lastDeviceName = prefs.getString(KEY_LAST_NAME, null)
+        )
+    }
+
+    fun update(transform: (TurnerSettings) -> TurnerSettings) {
+        val updated = transform(_settings.value)
+        _settings.value = updated
+        prefs.edit()
+            .putString(KEY_CONTROL_MODE, updated.controlMode.name)
+            .putString(KEY_KEY_PRESET, updated.keyPreset.name)
+            .putBoolean(KEY_INVERT, updated.invertDirection)
+            .putBoolean(KEY_ROTARY, updated.rotaryEnabled)
+            .putBoolean(KEY_HAPTIC, updated.hapticEnabled)
+            .putBoolean(KEY_KEEP_SCREEN_ON, updated.keepScreenOn)
+            .putBoolean(KEY_DIM_SCREEN, updated.dimScreen)
+            .putString(KEY_LAST_ADDRESS, updated.lastDeviceAddress)
+            .putString(KEY_LAST_NAME, updated.lastDeviceName)
+            .apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "boox_turner_prefs"
+        private const val KEY_CONTROL_MODE = "control_mode"
+        private const val KEY_KEY_PRESET = "key_preset"
+        private const val KEY_INVERT = "invert_direction"
+        private const val KEY_ROTARY = "rotary_enabled"
+        private const val KEY_HAPTIC = "haptic_enabled"
+        private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        private const val KEY_DIM_SCREEN = "dim_screen"
+        private const val KEY_LAST_ADDRESS = "last_device_address"
+        private const val KEY_LAST_NAME = "last_device_name"
+    }
+}

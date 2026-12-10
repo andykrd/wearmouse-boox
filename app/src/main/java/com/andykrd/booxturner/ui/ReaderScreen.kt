@@ -1,0 +1,388 @@
+package com.andykrd.booxturner.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.material.Icon
+import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.Text
+import androidx.wear.tooling.preview.devices.WearDevices
+import com.andykrd.booxturner.R
+import com.andykrd.booxturner.bluetooth.ConnectionState
+import com.andykrd.booxturner.model.ControlMode
+import com.andykrd.booxturner.model.GestureClassifier
+import com.andykrd.booxturner.model.KeyPreset
+import com.andykrd.booxturner.model.PageDirection
+import com.andykrd.booxturner.model.RotaryStepAccumulator
+import com.andykrd.booxturner.model.TurnerSettings
+import kotlinx.coroutines.delay
+import kotlin.math.hypot
+
+@Composable
+fun ReaderScreen(
+    connectionState: ConnectionState,
+    settings: TurnerSettings,
+    onTurnPage: (PageDirection) -> Boolean,
+    onOpenDevices: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    var lastDirection by remember { mutableStateOf<PageDirection?>(null) }
+    var lastTurnCounter by remember { mutableLongStateOf(0L) }
+    var flashActive by remember { mutableStateOf(false) }
+
+    LaunchedEffect(lastTurnCounter) {
+        if (lastTurnCounter > 0L) {
+            flashActive = true
+            delay(280L)
+            flashActive = false
+        }
+    }
+
+    val swipeThresholdPx = with(LocalDensity.current) { 38.dp.toPx() }
+    val tapSlopPx = with(LocalDensity.current) { 18.dp.toPx() }
+    val focusRequester = remember { FocusRequester() }
+    val rotaryAccumulator = remember { RotaryStepAccumulator() }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+    val ringColor by animateColorAsState(
+        targetValue = when {
+            !flashActive -> Color(0xFF1A1F29)
+            lastDirection == PageDirection.NEXT -> Color(0xFF38BDF8)
+            lastDirection == PageDirection.PREVIOUS -> Color(0xFFFBBF24)
+            else -> Color(0xFF1A1F29)
+        },
+        animationSpec = tween(durationMillis = 220),
+        label = "ringFlash"
+    )
+
+    val showTapZones = settings.controlMode == ControlMode.TAPS || settings.controlMode == ControlMode.BOTH
+    val swipesEnabled = settings.controlMode == ControlMode.SWIPES || settings.controlMode == ControlMode.BOTH
+    val tapsEnabled = showTapZones
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .onRotaryScrollEvent { event ->
+                if (!settings.rotaryEnabled) return@onRotaryScrollEvent false
+                val dir = rotaryAccumulator.onScroll(
+                    deltaPx = event.verticalScrollPixels,
+                    nowMs = event.uptimeMillis
+                )
+                if (dir != null) {
+                    lastDirection = dir
+                    lastTurnCounter++
+                    onTurnPage(dir)
+                }
+                true
+            }
+            .focusRequester(focusRequester)
+            .focusable()
+    ) {
+        // Full-screen touch surface (beneath top/bottom pills)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(settings.controlMode, settings.keyPreset, settings.invertDirection) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val startPos = down.position
+                        var maxDragDist = 0f
+                        var swipeFired = false
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+
+                            val dx = change.position.x - startPos.x
+                            val dy = change.position.y - startPos.y
+                            val dist = hypot(dx, dy)
+                            if (dist > maxDragDist) {
+                                maxDragDist = dist
+                            }
+
+                            if (swipesEnabled && !swipeFired) {
+                                val swipeDir = GestureClassifier.classifySwipe(dx, dy, swipeThresholdPx)
+                                if (swipeDir != null) {
+                                    swipeFired = true
+                                    change.consume()
+                                    lastDirection = swipeDir
+                                    lastTurnCounter++
+                                    onTurnPage(swipeDir)
+                                }
+                            } else if (swipeFired) {
+                                change.consume()
+                            }
+
+                            if (!change.pressed) {
+                                if (!swipeFired && tapsEnabled && maxDragDist <= tapSlopPx) {
+                                    val tapDir = GestureClassifier.classifyTapZone(
+                                        tapX = startPos.x,
+                                        widthPx = size.width.toFloat()
+                                    )
+                                    lastDirection = tapDir
+                                    lastTurnCounter++
+                                    onTurnPage(tapDir)
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+        ) {
+            // Subtle OLED border ring for directional feedback
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                if (showTapZones) {
+                    val splitX = size.width * 0.32f
+                    drawLine(
+                        color = Color(0xFF1E2430),
+                        start = Offset(splitX, size.height * 0.24f),
+                        end = Offset(splitX, size.height * 0.76f),
+                        strokeWidth = 2f
+                    )
+                }
+                drawCircle(
+                    color = ringColor,
+                    radius = size.minDimension / 2f - 4f,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (flashActive) 5f else 2f)
+                )
+            }
+
+            // Center subtle visual guide
+            if (showTapZones) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier.weight(0.32f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_left),
+                                contentDescription = "Previous",
+                                tint = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
+                                    Color(0xFFFBBF24)
+                                } else {
+                                    Color(0xFF475569)
+                                },
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = "PREV",
+                                color = Color(0xFF475569),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier.weight(0.68f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = "Next",
+                                tint = if (flashActive && lastDirection == PageDirection.NEXT) {
+                                    Color(0xFF38BDF8)
+                                } else {
+                                    Color(0xFF64748B)
+                                },
+                                modifier = Modifier.size(38.dp)
+                            )
+                            Text(
+                                text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else "NEXT",
+                                color = Color(0xFF64748B),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_left),
+                            contentDescription = null,
+                            tint = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
+                                Color(0xFFFBBF24)
+                            } else {
+                                Color(0xFF334155)
+                            },
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text(
+                            text = when {
+                                flashActive && lastDirection == PageDirection.NEXT -> "NEXT"
+                                flashActive && lastDirection == PageDirection.PREVIOUS -> "PREV"
+                                else -> "SWIPE"
+                            },
+                            color = when {
+                                flashActive && lastDirection == PageDirection.NEXT -> Color(0xFF38BDF8)
+                                flashActive && lastDirection == PageDirection.PREVIOUS -> Color(0xFFFBBF24)
+                                else -> Color(0xFF64748B)
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.5.sp
+                        )
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = if (flashActive && lastDirection == PageDirection.NEXT) {
+                                Color(0xFF38BDF8)
+                            } else {
+                                Color(0xFF334155)
+                            },
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Top Connection Status Pill
+        val (dotColor, statusText) = when (connectionState) {
+            is ConnectionState.Connected -> Color(0xFF22C55E) to connectionState.name
+            is ConnectionState.Connecting -> Color(0xFFF59E0B) to "Connecting…"
+            ConnectionState.Disconnected -> Color(0xFF64748B) to "Connect Boox"
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 14.dp, start = 28.dp, end = 28.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFF11151E))
+                .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(50))
+                .clickable(onClick = onOpenDevices)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = statusText,
+                color = Color(0xFFCBD5E1),
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Bottom Preset / Mode / Settings Pill
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 14.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFF11151E))
+                .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(50))
+                .clickable(onClick = onOpenSettings)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${settings.keyPreset.shortLabel} · ${settings.controlMode.shortLabel}",
+                color = Color(0xFF94A3B8),
+                fontSize = 11.sp
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Icon(
+                painter = painterResource(R.drawable.ic_settings),
+                contentDescription = "Settings",
+                tint = Color(0xFF94A3B8),
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+}
+
+@Preview(device = WearDevices.LARGE_ROUND, showSystemUi = true, name = "Swipes Connected")
+@Composable
+fun ReaderScreenSwipesPreview() {
+    MaterialTheme {
+        ReaderScreen(
+            connectionState = ConnectionState.Connected("AA:BB:CC", "BOOX Go 7"),
+            settings = TurnerSettings(controlMode = ControlMode.SWIPES, keyPreset = KeyPreset.VOLUME),
+            onTurnPage = { true },
+            onOpenDevices = {},
+            onOpenSettings = {}
+        )
+    }
+}
+
+@Preview(device = WearDevices.LARGE_ROUND, showSystemUi = true, name = "Taps Mode")
+@Composable
+fun ReaderScreenTapsPreview() {
+    MaterialTheme {
+        ReaderScreen(
+            connectionState = ConnectionState.Connected("AA:BB:CC", "BOOX Go 7"),
+            settings = TurnerSettings(controlMode = ControlMode.TAPS, keyPreset = KeyPreset.PAGE),
+            onTurnPage = { true },
+            onOpenDevices = {},
+            onOpenSettings = {}
+        )
+    }
+}

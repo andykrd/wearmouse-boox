@@ -1,59 +1,46 @@
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/ginkage)
-[![paypal](https://www.paypalobjects.com/en_GB/i/btn/btn_donate_LG.gif)](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=LF9S5WAF6E4VA)
+# Boox Turner (Wear OS Bluetooth HID Page Turner)
 
-# WearMouse
+Ultra-lightweight Wear OS remote built for turning pages on **Onyx Boox** (and any Android e-ink reader, tablet, phone, or computer) directly from a smartwatch over native **Bluetooth HID** — no companion app required on the e-reader.
 
-This project is a sample for the new Bluetooth HID Device API, which was
-introduced in Android P. It implements a simple air mouse and cursor keys
-emulation on a Wear OS device.
+Originated as a heavily streamlined fork of [`ginkage/wearmouse`](https://github.com/ginkage/wearmouse), rewritten in **Kotlin + Jetpack Compose for Wear OS** with all C++/NDK/air-mouse code removed and a dedicated **Consumer Control** (`Volume Up` / `Volume Down`) HID report added.
 
-Note: This is not an officially supported Google product.
+## Features
+- **Zero app needed on the e-reader:** pairs as a standard Bluetooth HID Keyboard + Consumer Control device.
+- **Pure black AMOLED Reader UI:** designed for dark-room reading with optional **Keep screen on** and **Night dim** (ultra-low brightness).
+- **Wear OS Swipe-to-Dismiss disabled:** swiping right never accidentally exits the app.
+- **Flexible controls (switchable on the watch):**
+  - `Swipes only` — left/up = Next, right/down = Previous (zero accidental taps).
+  - `Taps only` — asymmetric blind-reading zones (left 32% = Previous, right 68% = Next).
+  - `Swipes + Taps` — both active at once.
+  - **Rotary bezel / crown** support with debounce & cooldown.
+- **Key presets for any reader app:**
+  - `Volume (Dn/Up)` — HID Consumer Control `0xEA` / `0xE9` (matches Onyx Boox physical side buttons).
+  - `Page (Dn/Up)` — USB HID `0x4E` / `0x4B`.
+  - `Arrows (→/←)` — USB HID `0x4F` / `0x50`.
+  - `Arrows (↓/↑)` — USB HID `0x51` / `0x52`.
+  - Plus **Invert direction** toggle and distinct haptic feedback (single click for Next, double micro-tick for Previous).
+- **Smart auto-reconnect:** remembers your last connected e-reader and prioritizes Boox/e-ink devices at the top of the paired list.
 
-## Compatibility
+## First-Time Pairing (Onyx Boox Go 7)
+1. Launch **Boox Turner** on your Wear OS watch and grant Bluetooth permissions.
+2. Tap the top status pill → **Make visible**.
+3. On your Onyx Boox, open **Settings → Bluetooth**, select your watch, and pair.
+4. *(If you previously paired your watch with another HID app like WearMouse, tap **Forget/Unpair** on the Boox first so Android refreshes the cached Bluetooth HID descriptor.)*
 
-This app is only compatible with Wear OS devices running Android P and above.
-You can use it to connect with pretty much any laptop or desktop computer,
-running Windows, Linux, Chrome OS, Mac OSX, Android TV, without any additional
-software, as long as it has a Bluetooth receiver.
+## Build & Test
+Requires JDK 17/21 and Android SDK (API 36).
 
-## How to use this app
+```powershell
+# Run unit tests
+.\gradlew.bat testDebugUnitTest
 
-1. After launch, the first thing you see is the paired devices list.
-    * You probably want to pair a laptop or a desktop computer if it is the
-       first time you've launched the app.
-1. If you tap on "Available devices" option, you'll see nearby devices that
-   you can try pairing with.
-    * It's a good idea to try pairing with a laptop or a desktop computer.
-    * At this screen, the Wear OS device is also discoverable for the nearby
-       devices, so you can try searching for it on the other device as well.
-1. When you have a paired device, tapping on it will give you an option to
-   connect to it. This will bring up the Input Mode dialog.
-    * Sometimes this dialog pops up immediately after pairing, saving you a few
-       taps.
-1. You can now choose between Mouse (the air mouse), Cursor Keys and Keyboard
-   Input modes, and also can change a few settings.
-    * Every mode (except for the keyboard input) has a welcome screen that
-       describes the way to use it.
-       
-## Navigating the source code
+# Build debug APK
+.\gradlew.bat assembleDebug
 
-The main sections of the code tree are:
+# Install onto a connected Wear OS watch via ADB
+adb -s <WATCH_SERIAL> install -r -g app\build\outputs\apk\debug\app-debug.apk
+adb -s <WATCH_SERIAL> shell am start -n com.andykrd.booxturner/.MainActivity
+```
 
-1. /bluetooth
-    * Everything related to the HID Device emulation, like report descriptor,
-       app configuration, and everything else that uses the new Bluetooth HID
-       Device API.
-1. /input
-    * Handy utilities for sending actual input events, e.g. converting
-       characters of an en-US keyboard to scan codes, or converting Rotation
-       Vector sensor events to mouse pointer movements.
-1. /sensors
-    * Implements orientation tracking using Google VR library. The GVR-based
-       approach produces results that are a drop-in replacement for the 
-       Rotation Vector sensor, but doesn't rely on the watch manufacturer's
-       implementation of that sensor.
-1. /ui
-    * The user interface
-
-
-[![alt text](https://play.google.com/intl/en_gb/badges/images/generic/en_badge_web_generic.png "Get it on Google Play")](https://play.google.com/store/apps/details?id=com.ginkage.wearmouse)
+## License
+Apache License 2.0 (preserving original license from [`ginkage/wearmouse`](https://github.com/ginkage/wearmouse)).
