@@ -2,7 +2,9 @@ package com.andykrd.booxturner.mobile
 
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -102,6 +104,7 @@ class PhoneMainActivity : ComponentActivity() {
     private val connectedWatchNames = MutableStateFlow<List<String>>(emptyList())
     private val checkingWatchNodes = MutableStateFlow(false)
     private val notificationAccessGranted = MutableStateFlow(false)
+    private val batteryUnrestricted = MutableStateFlow(false)
     private val spotifySyncState = MutableStateFlow<SpotifySyncUiState>(SpotifySyncUiState.Idle(null))
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -125,6 +128,7 @@ class PhoneMainActivity : ComponentActivity() {
                 val watchNames by connectedWatchNames.collectAsStateWithLifecycle()
                 val isCheckingNodes by checkingWatchNodes.collectAsStateWithLifecycle()
                 val hasNotifAccess by notificationAccessGranted.collectAsStateWithLifecycle()
+                val isBatteryUnrestricted by batteryUnrestricted.collectAsStateWithLifecycle()
                 val syncState by spotifySyncState.collectAsStateWithLifecycle()
 
                 CompanionScreen(
@@ -132,11 +136,13 @@ class PhoneMainActivity : ComponentActivity() {
                     isCheckingWatch = isCheckingNodes,
                     hasNotificationAccess = hasNotifAccess,
                     isListenerConnected = serviceConnected,
+                    isBatteryUnrestricted = isBatteryUnrestricted,
                     playbackState = playbackState,
                     initialSpotifyClientId = initialClientId,
                     spotifySyncState = syncState,
                     onRefreshStatus = { refreshEnvironmentStatus() },
                     onOpenNotificationSettings = { openNotificationAccessSettings() },
+                    onOpenBatterySettings = { openBatteryOptimizationSettings() },
                     onMediaCommand = { command ->
                         MediaBridgeRepository.executeCommand(applicationContext, command)
                     },
@@ -165,6 +171,8 @@ class PhoneMainActivity : ComponentActivity() {
     private fun refreshEnvironmentStatus() {
         val enabled = MediaBridgeListenerService.isNotificationAccessEnabled(this)
         notificationAccessGranted.value = enabled
+        val pm = getSystemService(PowerManager::class.java)
+        batteryUnrestricted.value = pm?.isIgnoringBatteryOptimizations(packageName) == true
         if (enabled) {
             MediaBridgeListenerService.refreshActiveSessionNow()
         }
@@ -183,6 +191,19 @@ class PhoneMainActivity : ComponentActivity() {
     private fun openNotificationAccessSettings() {
         runCatching {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+    }
+
+    private fun openBatteryOptimizationSettings() {
+        val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+        }
+        val launched = runCatching {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            runCatching { startActivity(appDetails) }
         }
     }
 
@@ -231,11 +252,13 @@ private fun CompanionScreen(
     isCheckingWatch: Boolean,
     hasNotificationAccess: Boolean,
     isListenerConnected: Boolean,
+    isBatteryUnrestricted: Boolean,
     playbackState: MediaPlaybackState,
     initialSpotifyClientId: String,
     spotifySyncState: SpotifySyncUiState,
     onRefreshStatus: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onMediaCommand: (MediaCommand) -> Unit,
     onSaveClientId: (String) -> Unit,
     onAuthorizeSpotify: (String) -> Unit
@@ -263,6 +286,11 @@ private fun CompanionScreen(
                 hasNotificationAccess = hasNotificationAccess,
                 isListenerConnected = isListenerConnected,
                 onOpenSettings = onOpenNotificationSettings
+            )
+
+            BatteryStabilityCard(
+                isUnrestricted = isBatteryUnrestricted,
+                onOpenBatterySettings = onOpenBatterySettings
             )
 
             NowPlayingBridgeCard(
@@ -406,6 +434,57 @@ private fun NotificationAccessCard(
                     text = "Grant Access",
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatteryStabilityCard(
+    isUnrestricted: Boolean,
+    onOpenBatterySettings: () -> Unit
+) {
+    CompanionCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Background Stability",
+                color = TextPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            StatusBadge(
+                text = if (isUnrestricted) "Unrestricted" else "Optimized",
+                color = if (isUnrestricted) StatusGreen else StatusAmber
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = if (isUnrestricted) {
+                "Unrestricted battery is enabled so Watch controls stay responsive while casting Spotify to Chromecast with screen off."
+            } else {
+                "Set Boox Turner Companion (and Spotify) to Unrestricted battery so Android Doze doesn't drop Chromecast controls after 5 min."
+            },
+            color = TextSecondary,
+            fontSize = 13.sp,
+            lineHeight = 19.sp
+        )
+
+        if (!isUnrestricted) {
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = onOpenBatterySettings,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, StatusAmber),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusAmber)
+            ) {
+                Text(text = "Open Battery Settings", fontWeight = FontWeight.SemiBold)
             }
         }
     }

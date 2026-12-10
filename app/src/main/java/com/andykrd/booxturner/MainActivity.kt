@@ -317,7 +317,7 @@ class MainActivity : ComponentActivity() {
             lastActivityTick++
             val usePhoneCompanion = isPhoneReachable &&
                 (settings.musicButtonAction == MusicButtonAction.PHONE_PLAYER ||
-                    (playbackState.isAvailable && playbackState.title.isNotBlank()))
+                    playbackState.isAvailable)
             if (usePhoneCompanion) {
                 mediaCoordinator.sendCommand(cmd)
             } else {

@@ -189,6 +189,18 @@ object GestureClassifier {
         autoHideHud && hudVisible
 
     /**
+     * Treats both quick taps (within [tapSlopPx]) and resting-finger lifts (held >= 450ms without
+     * triggering a swipe) as valid taps so natural finger micro-drift during long reads never eats
+     * a lift-to-turn gesture.
+     */
+    fun isTapRelease(
+        maxDragDistPx: Float,
+        tapSlopPx: Float,
+        holdDurationMs: Long,
+        restingHoldThresholdMs: Long = 450L
+    ): Boolean = maxDragDistPx <= tapSlopPx || holdDurationMs >= restingHoldThresholdMs
+
+    /**
      * Asymmetric tap zone layout for one-finger blind reading:
      * - ALL_NEXT: Whole screen tap -> NEXT (use left-to-right swipe for PREVIOUS)
      * - LEFT_RIGHT: Left 32% -> PREVIOUS, Right 68% -> NEXT (Right-hand)

@@ -25,6 +25,7 @@ import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -252,16 +253,19 @@ object MediaBridgeRepository {
 
     fun executeCommand(context: Context, command: MediaCommand) {
         val appContext = context.applicationContext
-        if (activeController == null) {
-            MediaBridgeListenerService.refreshActiveSessionNow()
+        val currentState = activeController?.playbackState?.state ?: PlaybackState.STATE_NONE
+        if (activeController == null || currentState == PlaybackState.STATE_NONE) {
+            MediaBridgeListenerService.refreshActiveSessionSync()
         }
 
         val controller = activeController
         val audioManager = appContext.getSystemService(AudioManager::class.java)
+        val controllerHasActiveState = controller != null &&
+            (controller.playbackState?.state ?: PlaybackState.STATE_NONE) != PlaybackState.STATE_NONE
 
         when (command) {
             MediaCommand.PLAY_PAUSE -> {
-                if (controller != null) {
+                if (controller != null && controllerHasActiveState) {
                     val state = controller.playbackState?.state ?: PlaybackState.STATE_NONE
                     if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
                         controller.transportControls.pause()
@@ -270,22 +274,25 @@ object MediaBridgeRepository {
                     }
                 } else {
                     dispatchMediaKey(audioManager, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                    scheduleWakeRefresh(appContext)
                 }
             }
 
             MediaCommand.NEXT -> {
-                if (controller != null) {
+                if (controller != null && controllerHasActiveState) {
                     controller.transportControls.skipToNext()
                 } else {
                     dispatchMediaKey(audioManager, KeyEvent.KEYCODE_MEDIA_NEXT)
+                    scheduleWakeRefresh(appContext)
                 }
             }
 
             MediaCommand.PREVIOUS -> {
-                if (controller != null) {
+                if (controller != null && controllerHasActiveState) {
                     controller.transportControls.skipToPrevious()
                 } else {
                     dispatchMediaKey(audioManager, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                    scheduleWakeRefresh(appContext)
                 }
             }
 
@@ -298,8 +305,18 @@ object MediaBridgeRepository {
             }
 
             MediaCommand.REQUEST_STATE -> {
-                MediaBridgeListenerService.refreshActiveSessionNow()
-                updateFromController(appContext, activeController)
+                val refreshed = MediaBridgeListenerService.refreshActiveSessionSync() ?: activeController
+                updateFromController(appContext, refreshed)
+            }
+        }
+    }
+
+    private fun scheduleWakeRefresh(appContext: Context) {
+        scope.launch {
+            delay(450L)
+            val refreshed = MediaBridgeListenerService.refreshActiveSessionSync() ?: activeController
+            if (refreshed != null) {
+                updateFromController(appContext, refreshed)
             }
         }
     }

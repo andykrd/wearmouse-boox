@@ -106,9 +106,9 @@ class MediaBridgeListenerService : NotificationListenerService() {
         }
     }
 
-    private fun queryAndAttachActiveSessions() {
-        val manager = mediaSessionManager ?: return
-        val component = listenerComponent ?: return
+    private fun queryAndAttachActiveSessions(): MediaController? {
+        val manager = mediaSessionManager ?: return null
+        val component = listenerComponent ?: return null
 
         val controllers = runCatching {
             manager.getActiveSessions(component)
@@ -116,10 +116,11 @@ class MediaBridgeListenerService : NotificationListenerService() {
             Log.w(TAG, "Unable to query active media sessions", err)
         }.getOrDefault(emptyList())
 
-        attachBestController(controllers)
+        return attachBestController(controllers)
     }
 
-    private fun attachBestController(controllers: List<MediaController>) {
+    @Synchronized
+    private fun attachBestController(controllers: List<MediaController>): MediaController? {
         val preferred = MediaBridgeRepository.selectPreferredController(controllers)
         if (preferred?.sessionToken != observedController?.sessionToken) {
             detachObservedController()
@@ -133,6 +134,7 @@ class MediaBridgeListenerService : NotificationListenerService() {
             }
         }
         MediaBridgeRepository.updateFromController(applicationContext, preferred)
+        return preferred
     }
 
     private fun detachObservedController() {
@@ -167,6 +169,15 @@ class MediaBridgeListenerService : NotificationListenerService() {
             } else {
                 service.mainHandler.post { service.queryAndAttachActiveSessions() }
             }
+        }
+
+        /**
+         * Synchronously refreshes active MediaSessions from any thread (e.g. WearableListenerService
+         * Binder thread) so incoming watch media commands never race against an async mainHandler post.
+         */
+        fun refreshActiveSessionSync(): MediaController? {
+            val service = instance ?: return null
+            return service.queryAndAttachActiveSessions()
         }
 
         /**

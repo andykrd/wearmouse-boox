@@ -113,4 +113,15 @@ class GestureClassifierTest {
         assertEquals(BackButtonMode.SINGLE_NEXT_DOUBLE_PREV, BackButtonMode.NEXT_ONLY.next())
         assertEquals(BackButtonMode.OFF, BackButtonMode.SINGLE_NEXT_DOUBLE_PREV.next())
     }
+
+    @Test
+    fun restingFingerLiftCountsAsTapEvenWithSlowMicroDrift() {
+        // Quick tap within 30dp slop
+        assertTrue(GestureClassifier.isTapRelease(maxDragDistPx = 18f, tapSlopPx = 64f, holdDurationMs = 90L))
+        // Quick aborted drag beyond slop is ignored
+        assertFalse(GestureClassifier.isTapRelease(maxDragDistPx = 72f, tapSlopPx = 64f, holdDurationMs = 150L))
+        // Long resting hold (20s) with 43px natural breathing drift still fires tap cleanly on lift
+        assertTrue(GestureClassifier.isTapRelease(maxDragDistPx = 43f, tapSlopPx = 38f, holdDurationMs = 20_000L))
+        assertTrue(GestureClassifier.isTapRelease(maxDragDistPx = 70f, tapSlopPx = 64f, holdDurationMs = 500L))
+    }
 }

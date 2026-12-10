@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,7 +150,7 @@ fun ReaderScreen(
     )
 
     val swipeThresholdPx = with(LocalDensity.current) { 38.dp.toPx() }
-    val tapSlopPx = with(LocalDensity.current) { 18.dp.toPx() }
+    val tapSlopPx = with(LocalDensity.current) { 30.dp.toPx() }
     val topEdgeGuardPx = with(LocalDensity.current) { 4.dp.toPx() }
     val focusRequester = remember { FocusRequester() }
     val rotaryAccumulator = remember { RotaryStepAccumulator() }
@@ -294,22 +295,25 @@ fun ReaderScreen(
                 )
             }
         }
-        // Full-screen touch surface (beneath top/bottom pills & left layout switcher)
+        val latestSettings by rememberUpdatedState(settings)
+        val latestHudVisible by rememberUpdatedState(hudVisible)
+        val latestHudOverlayLock by rememberUpdatedState(hudOverlayLock)
+        val latestConnectionState by rememberUpdatedState(connectionState)
+        val latestSwipesEnabled by rememberUpdatedState(swipesEnabled)
+        val latestTapsEnabled by rememberUpdatedState(tapsEnabled)
+        val latestOnTurnPage by rememberUpdatedState(onTurnPage)
+
+        // Full-screen touch surface (beneath top/bottom pills & left layout switcher).
+        // Uses pointerInput(Unit) + rememberUpdatedState so resting fingers are NEVER dropped
+        // when HUD auto-hides or state updates mid-hold.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(
-                    settings.controlMode,
-                    settings.keyPreset,
-                    settings.invertDirection,
-                    settings.tapZoneLayout,
-                    settings.autoHideHud,
-                    hudOverlayLock,
-                    connectionState
-                ) {
+                .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startPos = down.position
+                        val downTimeMs = down.uptimeMillis
                         var maxDragDist = 0f
                         var swipeFired = false
 
@@ -326,8 +330,15 @@ fun ReaderScreen(
                                 maxDragDist = dist
                             }
 
+                            val curSettings = latestSettings
+                            val curHudVisible = latestHudVisible
+                            val curHudLock = latestHudOverlayLock
+                            val curConn = latestConnectionState
+                            val curSwipes = latestSwipesEnabled
+                            val curTaps = latestTapsEnabled
+
                             if (!swipeFired) {
-                                if (settings.autoHideHud && !hudVisible && GestureClassifier.isRevealHudSwipe(
+                                if (curSettings.autoHideHud && !curHudVisible && GestureClassifier.isRevealHudSwipe(
                                         dx = dx,
                                         dy = dy,
                                         thresholdPx = swipeThresholdPx,
@@ -339,14 +350,14 @@ fun ReaderScreen(
                                     change.consume()
                                     hudVisible = true
                                     hudActivityTick++
-                                } else if (hudOverlayLock && GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx)) {
+                                } else if (curHudLock && GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx)) {
                                     swipeFired = true
                                     change.consume()
-                                    if (connectionState is ConnectionState.Connected) {
+                                    if (curConn is ConnectionState.Connected) {
                                         hudVisible = false
                                     }
-                                } else if (!hudOverlayLock && (swipesEnabled || (tapsEnabled && settings.tapZoneLayout == TapZoneLayout.ALL_NEXT))) {
-                                    val swipeDir = if (settings.autoHideHud || !swipesEnabled) {
+                                } else if (!curHudLock && (curSwipes || (curTaps && curSettings.tapZoneLayout == TapZoneLayout.ALL_NEXT))) {
+                                    val swipeDir = if (curSettings.autoHideHud || !curSwipes) {
                                         GestureClassifier.classifyHorizontalSwipe(dx, dy, swipeThresholdPx)
                                     } else {
                                         GestureClassifier.classifySwipe(dx, dy, swipeThresholdPx)
@@ -356,7 +367,7 @@ fun ReaderScreen(
                                         change.consume()
                                         lastDirection = swipeDir
                                         lastTurnCounter++
-                                        onTurnPage(swipeDir)
+                                        latestOnTurnPage(swipeDir)
                                     }
                                 }
                             } else {
@@ -365,23 +376,29 @@ fun ReaderScreen(
 
                             if (!change.pressed) {
                                 val isGenuineRelease = event.type == PointerEventType.Release && change.changedToUp()
-                                if (isGenuineRelease && !swipeFired && maxDragDist <= tapSlopPx) {
-                                    if (hudOverlayLock) {
+                                val holdDurationMs = (change.uptimeMillis - downTimeMs).coerceAtLeast(0L)
+                                val isTap = GestureClassifier.isTapRelease(
+                                    maxDragDistPx = maxDragDist,
+                                    tapSlopPx = tapSlopPx,
+                                    holdDurationMs = holdDurationMs
+                                )
+                                if (isGenuineRelease && !swipeFired && isTap) {
+                                    if (curHudLock) {
                                         // Tap on dimmed empty background dismisses HUD straight back to reading
-                                        if (connectionState is ConnectionState.Connected) {
+                                        if (curConn is ConnectionState.Connected) {
                                             hudVisible = false
                                         }
-                                    } else if (tapsEnabled && startPos.y >= topEdgeGuardPx) {
+                                    } else if (curTaps && startPos.y >= topEdgeGuardPx) {
                                         val tapDir = GestureClassifier.classifyTapZone(
                                             tapX = startPos.x,
                                             widthPx = size.width.toFloat(),
                                             tapY = startPos.y,
                                             heightPx = size.height.toFloat(),
-                                            layout = settings.tapZoneLayout
+                                            layout = curSettings.tapZoneLayout
                                         )
                                         lastDirection = tapDir
                                         lastTurnCounter++
-                                        onTurnPage(tapDir)
+                                        latestOnTurnPage(tapDir)
                                     }
                                 }
                                 break
