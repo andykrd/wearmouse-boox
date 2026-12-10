@@ -44,7 +44,6 @@ enum class MediaCommand(val wireName: String) {
 
 enum class MediaSource(val label: String, val shortLabel: String) {
     PHONE("Phone (S26U)", "Phone"),
-    WATCH_LOCAL("Watch Spotify", "Watch"),
     SPOTIFY_DIRECT("Spotify API", "API");
 
     fun next(): MediaSource = entries[(ordinal + 1) % entries.size]

@@ -92,10 +92,10 @@ fun MediaScreen(
         focusRequester.requestFocus()
     }
 
-    val accentColor = when (activeSource) {
-        MediaSource.SPOTIFY_DIRECT -> Color(0xFF1DB954)
-        MediaSource.WATCH_LOCAL -> Color(0xFF34D399)
-        MediaSource.PHONE -> Color(0xFF38BDF8)
+    val accentColor = if (activeSource == MediaSource.SPOTIFY_DIRECT) {
+        Color(0xFF1DB954)
+    } else {
+        Color(0xFF38BDF8)
     }
 
     Box(
@@ -158,7 +158,6 @@ fun MediaScreen(
                         .background(
                             when {
                                 activeSource == MediaSource.PHONE && isPhoneReachable -> Color(0xFF22C55E)
-                                activeSource == MediaSource.WATCH_LOCAL -> Color(0xFF34D399)
                                 activeSource == MediaSource.SPOTIFY_DIRECT && isSpotifyConfigured -> Color(0xFF1DB954)
                                 else -> Color(0xFF64748B)
                             }

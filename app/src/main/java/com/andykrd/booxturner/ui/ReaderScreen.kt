@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -65,6 +67,8 @@ fun ReaderScreen(
     settings: TurnerSettings,
     isMediaPlaying: Boolean = false,
     onTurnPage: (PageDirection) -> Boolean,
+    onMediaPlayPause: () -> Unit,
+    onMediaNextTrack: () -> Unit,
     onOpenDevices: () -> Unit,
     onOpenMedia: () -> Unit,
     onOpenSettings: () -> Unit
@@ -364,73 +368,68 @@ fun ReaderScreen(
             }
         }
 
-        // Top Connection Status Pill
+        // Top Arc: [Settings ⚙]  [● Go7]  [Media ♪]
         val (dotColor, statusText) = when (connectionState) {
             is ConnectionState.Connected -> Color(0xFF22C55E) to connectionState.name
-            is ConnectionState.Connecting -> Color(0xFFF59E0B) to "Connecting…"
-            ConnectionState.Disconnected -> Color(0xFF64748B) to "Connect Boox"
+            is ConnectionState.Connecting -> Color(0xFFF59E0B) to "Connect…"
+            ConnectionState.Disconnected -> Color(0xFF64748B) to "Connect"
         }
 
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 14.dp, start = 28.dp, end = 28.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color(0xFF11151E))
-                .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(50))
-                .clickable(onClick = onOpenDevices)
-                .padding(horizontal = 12.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(top = 13.dp, start = 18.dp, end = 18.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .padding(top = 7.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
-                    .background(dotColor)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = statusText,
-                color = Color(0xFFCBD5E1),
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        // Bottom Preset / Settings Pill + Mini Media button
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
                     .background(Color(0xFF11151E))
-                    .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(50))
-                    .clickable(onClick = onOpenSettings)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .border(1.dp, Color(0xFF1F2937), CircleShape)
+                    .clickable(onClick = onOpenSettings),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "${settings.keyPreset.shortLabel} · ${settings.controlMode.shortLabel}",
-                    color = Color(0xFF94A3B8),
-                    fontSize = 11.sp
-                )
-                Spacer(modifier = Modifier.width(5.dp))
                 Icon(
                     painter = painterResource(R.drawable.ic_settings),
                     contentDescription = "Settings",
                     tint = Color(0xFF94A3B8),
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 88.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF11151E))
+                    .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(50))
+                    .clickable(onClick = onOpenDevices)
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = statusText,
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             Box(
                 modifier = Modifier
+                    .padding(top = 7.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(Color(0xFF11151E))
                     .border(
@@ -438,15 +437,62 @@ fun ReaderScreen(
                         color = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF1F2937),
                         shape = CircleShape
                     )
-                    .clickable(onClick = onOpenMedia)
-                    .padding(7.dp),
+                    .clickable(onClick = onOpenMedia),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_music_note),
                     contentDescription = "Media",
                     tint = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF94A3B8),
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        // Bottom Arc: Quick [Play/Pause] + [Next Track ⏭]
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF11151E))
+                    .border(
+                        width = 1.dp,
+                        color = if (isMediaPlaying) Color(0xFF1DB954).copy(alpha = 0.6f) else Color(0xFF1F2937),
+                        shape = CircleShape
+                    )
+                    .clickable(onClick = onMediaPlayPause),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(if (isMediaPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                    contentDescription = if (isMediaPlaying) "Pause" else "Play",
+                    tint = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF94A3B8),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF11151E))
+                    .border(1.dp, Color(0xFF283548), RoundedCornerShape(50))
+                    .clickable(onClick = onMediaNextTrack),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_skip_next),
+                    contentDescription = "Next track",
+                    tint = Color(0xFF38BDF8),
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }
@@ -462,6 +508,8 @@ fun ReaderScreenSwipesPreview() {
             settings = TurnerSettings(controlMode = ControlMode.SWIPES, keyPreset = KeyPreset.VOLUME),
             isMediaPlaying = true,
             onTurnPage = { true },
+            onMediaPlayPause = {},
+            onMediaNextTrack = {},
             onOpenDevices = {},
             onOpenMedia = {},
             onOpenSettings = {}
@@ -478,6 +526,8 @@ fun ReaderScreenTapsPreview() {
             settings = TurnerSettings(controlMode = ControlMode.TAPS, keyPreset = KeyPreset.PAGE),
             isMediaPlaying = false,
             onTurnPage = { true },
+            onMediaPlayPause = {},
+            onMediaNextTrack = {},
             onOpenDevices = {},
             onOpenMedia = {},
             onOpenSettings = {}

@@ -47,6 +47,7 @@ import com.andykrd.booxturner.model.AutoSleepTracker
 import com.andykrd.booxturner.model.PageDirection
 import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.model.resolvePageAction
+import com.andykrd.booxturner.shared.MediaCommand
 import com.andykrd.booxturner.tile.BooxTileService
 import com.andykrd.booxturner.ui.DevicesScreen
 import com.andykrd.booxturner.ui.HapticHelper
@@ -271,6 +272,18 @@ class MainActivity : ComponentActivity() {
                 settings = settings,
                 isMediaPlaying = playbackState.isPlaying,
                 onTurnPage = handleTurnPage,
+                onMediaPlayPause = {
+                    autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
+                    lastActivityTick++
+                    mediaCoordinator.sendCommand(MediaCommand.PLAY_PAUSE)
+                    if (settings.hapticEnabled) hapticHelper.vibrateTurn(PageDirection.NEXT)
+                },
+                onMediaNextTrack = {
+                    autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
+                    lastActivityTick++
+                    mediaCoordinator.sendCommand(MediaCommand.NEXT)
+                    if (settings.hapticEnabled) hapticHelper.vibrateTurn(PageDirection.NEXT)
+                },
                 onOpenDevices = {
                     hidManager.refreshBondedDevices()
                     currentScreen = AppScreen.DEVICES
