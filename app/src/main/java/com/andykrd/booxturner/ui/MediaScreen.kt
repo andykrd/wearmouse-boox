@@ -1,5 +1,7 @@
 package com.andykrd.booxturner.ui
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,11 +27,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,11 +66,13 @@ import com.andykrd.booxturner.shared.SpotifyDeviceInfo
 @Composable
 fun MediaScreen(
     playbackState: MediaPlaybackState,
+    albumArtBytes: ByteArray? = null,
     activeSource: MediaSource,
     isPhoneReachable: Boolean,
     isSpotifyConfigured: Boolean,
     spotifyDevices: List<SpotifyDeviceInfo>,
     onToggleSource: () -> Unit,
+    onOpenNativeSpotify: () -> Unit,
     onCommand: (MediaCommand) -> Unit,
     onRefreshDevices: () -> Unit,
     onSelectSpotifyDevice: (String) -> Unit,
@@ -98,6 +106,14 @@ fun MediaScreen(
         Color(0xFF38BDF8)
     }
 
+    val albumArtBitmap = remember(albumArtBytes) {
+        albumArtBytes?.let { bytes ->
+            runCatching {
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -113,9 +129,38 @@ fun MediaScreen(
             }
             .focusRequester(focusRequester)
             .focusable()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        // Top row: Back to Reader + Source Switcher
+        // Blurred album art backdrop (Spotify-style glow)
+        if (albumArtBitmap != null && activeSource == MediaSource.PHONE) {
+            Image(
+                bitmap = albumArtBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(18.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.52f),
+                                Color.Black.copy(alpha = 0.78f),
+                                Color.Black.copy(alpha = 0.92f)
+                            )
+                        )
+                    )
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+        // Top row: Back to Reader + Phone/Spotify badge
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -126,8 +171,8 @@ fun MediaScreen(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF111827))
-                    .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(50))
+                    .background(Color(0xCC111827))
+                    .border(1.dp, Color(0xFF283548), RoundedCornerShape(50))
                     .clickable(onClick = onBack)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -145,9 +190,9 @@ fun MediaScreen(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF111827))
+                    .background(Color(0xCC111827))
                     .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(50))
-                    .clickable(onClick = onToggleSource)
+                    .clickable(onClick = if (isSpotifyConfigured) onToggleSource else onOpenNativeSpotify)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -165,7 +210,7 @@ fun MediaScreen(
                 )
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = activeSource.shortLabel,
+                    text = if (isSpotifyConfigured) activeSource.shortLabel else "Spotify ↗",
                     color = accentColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -314,10 +359,11 @@ fun MediaScreen(
                 iconRes = R.drawable.ic_volume_up,
                 contentDesc = "Volume up",
                 sizeDp = 30,
-                bgColor = Color(0xFF111827),
+                bgColor = Color(0xCC111827),
                 iconTint = Color(0xFFCBD5E1),
                 onClick = { onCommand(MediaCommand.VOLUME_UP) }
             )
+        }
         }
     }
 }
@@ -451,6 +497,7 @@ fun MediaScreenPreview() {
             isSpotifyConfigured = true,
             spotifyDevices = emptyList(),
             onToggleSource = {},
+            onOpenNativeSpotify = {},
             onCommand = {},
             onRefreshDevices = {},
             onSelectSpotifyDevice = {},

@@ -49,6 +49,9 @@ class PhoneCompanionClient(
     private val _isPhoneReachable = MutableStateFlow(false)
     val isPhoneReachable: StateFlow<Boolean> = _isPhoneReachable.asStateFlow()
 
+    private val _albumArtBytes = MutableStateFlow<ByteArray?>(null)
+    val albumArtBytes: StateFlow<ByteArray?> = _albumArtBytes.asStateFlow()
+
     private var scope: CoroutineScope? = null
     private var started = false
 
@@ -192,6 +195,8 @@ class PhoneCompanionClient(
                 val isPlaying = dataMap.getBoolean(MediaProtocol.KEY_IS_PLAYING, false)
                 val volumePercent = dataMap.getInt(MediaProtocol.KEY_VOLUME_PERCENT, -1)
                 val playerPackage = (dataMap.getString(MediaProtocol.KEY_PLAYER_PACKAGE) ?: "").trim()
+                val artBytes = dataMap.getByteArray(MediaProtocol.KEY_ALBUM_ART)
+                _albumArtBytes.value = artBytes?.takeIf { it.isNotEmpty() }
 
                 val statusHint = if (title.isEmpty() && !isPlaying) {
                     "Nothing playing on phone"

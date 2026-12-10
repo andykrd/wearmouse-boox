@@ -76,9 +76,28 @@ class HidDeviceManager(
     private var isAppRegistered: Boolean = false
 
     @Volatile
+    private var isConnectingProxy: Boolean = false
+
+    @Volatile
+    private var registerRetryCount: Int = 0
+
+    @Volatile
     private var userDisconnected: Boolean = false
 
     private var isStarted: Boolean = false
+
+    private val connectTimeoutRunnable = Runnable {
+        if (_state.value.connectionState is ConnectionState.Connecting) {
+            Log.w(TAG, "HID connect timed out; resetting to Disconnected")
+            pendingConnectAddress = null
+            _state.update {
+                it.copy(
+                    connectionState = ConnectionState.Disconnected,
+                    statusMessage = "Tap Go7 to retry"
+                )
+            }
+        }
+    }
 
     private val lastKeyboardReport = ByteArray(8)
     private val lastConsumerReport = ByteArray(1)
@@ -87,30 +106,27 @@ class HidDeviceManager(
     private val profileListener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
             if (profile != BluetoothProfile.HID_DEVICE) return
+            isConnectingProxy = false
             val hidProxy = proxy as BluetoothHidDevice
             hidDeviceProxy = hidProxy
-            Log.d(TAG, "HID_DEVICE proxy connected, registering SDP app")
-            try {
-                hidProxy.registerApp(
-                    HidConstants.createSdpSettings(),
-                    null,
-                    HidConstants.createQosSettings(),
-                    { command -> command.run() },
-                    hidCallback
-                )
-            } catch (e: SecurityException) {
-                Log.e(TAG, "Missing Bluetooth permission on registerApp", e)
-                _state.update { it.copy(statusMessage = "Bluetooth permission required") }
-            } catch (e: Throwable) {
-                Log.e(TAG, "Failed to register HID app", e)
-                _state.update { it.copy(statusMessage = "HID init failed") }
+            if (isAppRegistered) {
+                Log.d(TAG, "HID_DEVICE proxy connected (app already registered)")
+                refreshBondedDevices()
+                val target = pendingConnectAddress
+                if (target != null) connectByAddress(target)
+                return
             }
+            Log.d(TAG, "HID_DEVICE proxy connected, registering SDP app")
+            registerRetryCount = 0
+            registerSdpApp(hidProxy)
             refreshBondedDevices()
         }
 
         override fun onServiceDisconnected(profile: Int) {
             if (profile != BluetoothProfile.HID_DEVICE) return
             Log.d(TAG, "HID_DEVICE proxy disconnected")
+            isConnectingProxy = false
+            mainHandler.removeCallbacks(connectTimeoutRunnable)
             hidDeviceProxy = null
             connectedDevice = null
             isAppRegistered = false
@@ -123,6 +139,42 @@ class HidDeviceManager(
         }
     }
 
+    private fun registerSdpApp(hidProxy: BluetoothHidDevice) {
+        try {
+            val accepted = hidProxy.registerApp(
+                HidConstants.createSdpSettings(),
+                null,
+                HidConstants.createQosSettings(),
+                { command -> command.run() },
+                hidCallback
+            )
+            if (!accepted) {
+                Log.w(TAG, "registerApp returned false (attempt=$registerRetryCount)")
+                if (registerRetryCount < 2) {
+                    registerRetryCount++
+                    try {
+                        hidProxy.unregisterApp()
+                    } catch (_: Throwable) {
+                    }
+                    mainHandler.postDelayed({
+                        val currentProxy = hidDeviceProxy
+                        if (isStarted && currentProxy != null && !isAppRegistered) {
+                            registerSdpApp(currentProxy)
+                        }
+                    }, 450L)
+                } else {
+                    _state.update { it.copy(statusMessage = "HID register busy") }
+                }
+            }
+        } catch (e: SecurityException) {
+            Log.e(TAG, "Missing Bluetooth permission on registerApp", e)
+            _state.update { it.copy(statusMessage = "Bluetooth permission required") }
+        } catch (e: Throwable) {
+            Log.e(TAG, "Failed to register HID app", e)
+            _state.update { it.copy(statusMessage = "HID init failed") }
+        }
+    }
+
     private val hidCallback = object : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
             Log.d(TAG, "onAppStatusChanged: registered=$registered plugged=${pluggedDevice?.address}")
@@ -130,13 +182,20 @@ class HidDeviceManager(
                 isAppRegistered = registered
                 _state.update { it.copy(isHidAppRegistered = registered) }
                 if (registered) {
+                    val alreadyConnected = try {
+                        hidDeviceProxy?.connectedDevices?.firstOrNull()
+                    } catch (_: Throwable) {
+                        null
+                    }
                     val target = pendingConnectAddress
-                    if (target != null) {
-                        connectByAddress(target)
-                    } else if (pluggedDevice != null) {
-                        syncConnectedDevice(pluggedDevice)
+                    when {
+                        alreadyConnected != null && (target == null || alreadyConnected.address == target) ->
+                            syncConnectedDevice(alreadyConnected)
+                        target != null -> connectByAddress(target)
+                        pluggedDevice != null -> syncConnectedDevice(pluggedDevice)
                     }
                 } else {
+                    mainHandler.removeCallbacks(connectTimeoutRunnable)
                     connectedDevice = null
                     _state.update { it.copy(connectionState = ConnectionState.Disconnected) }
                 }
@@ -149,6 +208,7 @@ class HidDeviceManager(
                 val deviceName = safeDeviceName(device)
                 when (state) {
                     BluetoothProfile.STATE_CONNECTED -> {
+                        mainHandler.removeCallbacks(connectTimeoutRunnable)
                         connectedDevice = device
                         pendingConnectAddress = null
                         _state.update {
@@ -170,6 +230,7 @@ class HidDeviceManager(
                     }
 
                     BluetoothProfile.STATE_DISCONNECTED -> {
+                        mainHandler.removeCallbacks(connectTimeoutRunnable)
                         if (connectedDevice?.address == device.address) {
                             connectedDevice = null
                         }
@@ -335,6 +396,8 @@ class HidDeviceManager(
         connectedDevice = null
         pendingConnectAddress = null
         isAppRegistered = false
+        isConnectingProxy = false
+        mainHandler.removeCallbacks(connectTimeoutRunnable)
         _state.update {
             it.copy(
                 isHidAppRegistered = false,
@@ -345,10 +408,15 @@ class HidDeviceManager(
     }
 
     private fun connectProfileProxy() {
-        if (hidDeviceProxy != null) return
+        if (hidDeviceProxy != null || isConnectingProxy) return
+        isConnectingProxy = true
         try {
-            adapter?.getProfileProxy(appContext, profileListener, BluetoothProfile.HID_DEVICE)
+            val started = adapter?.getProfileProxy(appContext, profileListener, BluetoothProfile.HID_DEVICE) ?: false
+            if (!started) {
+                isConnectingProxy = false
+            }
         } catch (e: SecurityException) {
+            isConnectingProxy = false
             Log.e(TAG, "Missing permission for getProfileProxy", e)
         }
     }
@@ -388,6 +456,8 @@ class HidDeviceManager(
         }
         userDisconnected = false
         pendingConnectAddress = address
+        mainHandler.removeCallbacks(connectTimeoutRunnable)
+        mainHandler.postDelayed(connectTimeoutRunnable, CONNECT_TIMEOUT_MS)
         val proxy = hidDeviceProxy
         if (proxy == null || !isAppRegistered) {
             _state.update {
@@ -395,7 +465,12 @@ class HidDeviceManager(
                     connectionState = ConnectionState.Connecting(address, safeDeviceName(device))
                 )
             }
-            connectProfileProxy()
+            if (proxy == null) {
+                connectProfileProxy()
+            } else {
+                registerRetryCount = 0
+                registerSdpApp(proxy)
+            }
             return
         }
         try {
@@ -525,6 +600,7 @@ class HidDeviceManager(
     }
 
     private fun syncConnectedDevice(device: BluetoothDevice) {
+        mainHandler.removeCallbacks(connectTimeoutRunnable)
         connectedDevice = device
         pendingConnectAddress = null
         val name = safeDeviceName(device)
@@ -575,6 +651,7 @@ class HidDeviceManager(
     companion object {
         private const val TAG = "HidDeviceManager"
         private const val KEY_HOLD_MS = 35L
+        private const val CONNECT_TIMEOUT_MS = 10_000L
         private val EREADER_KEYWORDS = listOf(
             "boox", "onyx", "go7", "go 7", "palma", "leaf", "page", "note",
             "tab", "meebook", "bigme", "pocketbook", "kobo"

@@ -233,10 +233,10 @@ fun SettingsScreen(
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        onUpdateSettings { it.copy(mediaSource = it.mediaSource.next()) }
+                        onUpdateSettings { it.copy(musicButtonAction = it.musicButtonAction.next()) }
                     },
-                    label = { Text("Media source", fontWeight = FontWeight.Medium) },
-                    secondaryLabel = { Text(settings.mediaSource.label, color = Color(0xFF1DB954)) },
+                    label = { Text("Music button ♪", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = { Text(settings.musicButtonAction.label, color = Color(0xFF1DB954)) },
                     icon = { Icon(painterResource(R.drawable.ic_music_note), contentDescription = null) },
                     colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
                 )
@@ -246,7 +246,7 @@ fun SettingsScreen(
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onOpenMedia,
-                    label = { Text("Media player") },
+                    label = { Text("Phone player") },
                     icon = { Icon(painterResource(R.drawable.ic_music_note), contentDescription = null) },
                     colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
                 )

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,8 +35,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.wear.compose.foundation.rememberSwipeToDismissBoxState
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.SwipeToDismissBox
 import androidx.wear.compose.material.Text
 import com.andykrd.booxturner.bluetooth.ConnectionState
 import com.andykrd.booxturner.bluetooth.HidDeviceManager
@@ -44,6 +47,7 @@ import com.andykrd.booxturner.data.DeviceProfileStore
 import com.andykrd.booxturner.data.TurnerPreferences
 import com.andykrd.booxturner.media.WatchMediaCoordinator
 import com.andykrd.booxturner.model.AutoSleepTracker
+import com.andykrd.booxturner.model.MusicButtonAction
 import com.andykrd.booxturner.model.PageDirection
 import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.model.resolvePageAction
@@ -188,6 +192,7 @@ class MainActivity : ComponentActivity() {
         val playbackState by mediaCoordinator.playbackState.collectAsStateWithLifecycle()
         val activeMediaSource by mediaCoordinator.activeSource.collectAsStateWithLifecycle()
         val isPhoneReachable by mediaCoordinator.isPhoneReachable.collectAsStateWithLifecycle()
+        val albumArtBytes by mediaCoordinator.albumArtBytes.collectAsStateWithLifecycle()
         val isSpotifyConfigured by mediaCoordinator.isSpotifyConfigured.collectAsStateWithLifecycle()
         val spotifyDevices by mediaCoordinator.spotifyDevices.collectAsStateWithLifecycle()
 
@@ -266,8 +271,17 @@ class MainActivity : ComponentActivity() {
             sent
         }
 
-        when (currentScreen) {
-            AppScreen.READER -> ReaderScreen(
+        val openMediaAction: () -> Unit = {
+            if (settings.musicButtonAction == MusicButtonAction.OPEN_SPOTIFY && launchNativeSpotify()) {
+                // Launched native Spotify app; swiping back returns straight to Boox Turner Reader
+            } else {
+                mediaCoordinator.refresh()
+                currentScreen = AppScreen.MEDIA
+            }
+        }
+
+        val renderReader: @Composable () -> Unit = {
+            ReaderScreen(
                 connectionState = hidState.connectionState,
                 settings = settings,
                 isMediaPlaying = playbackState.isPlaying,
@@ -288,71 +302,107 @@ class MainActivity : ComponentActivity() {
                     hidManager.refreshBondedDevices()
                     currentScreen = AppScreen.DEVICES
                 },
-                onOpenMedia = {
-                    mediaCoordinator.refresh()
-                    currentScreen = AppScreen.MEDIA
-                },
+                onOpenMedia = openMediaAction,
                 onOpenSettings = {
                     currentScreen = AppScreen.SETTINGS
                 }
             )
+        }
 
-            AppScreen.SETTINGS -> SettingsScreen(
-                settings = settings,
-                isConnected = hidState.connectionState is ConnectionState.Connected,
-                activeDeviceName = (hidState.connectionState as? ConnectionState.Connected)?.name,
-                onUpdateSettings = updateSettingsAndProfile,
-                onTestTurn = { handleTurnPage(it) },
-                onOpenDevices = {
-                    hidManager.refreshBondedDevices()
-                    currentScreen = AppScreen.DEVICES
-                },
-                onOpenMedia = {
-                    mediaCoordinator.refresh()
-                    currentScreen = AppScreen.MEDIA
-                },
-                onBack = { currentScreen = AppScreen.READER }
-            )
-
-            AppScreen.DEVICES -> DevicesScreen(
-                hidState = hidState,
-                onConnect = { address -> hidManager.connectByAddress(address) },
-                onDisconnect = { hidManager.disconnect() },
-                onPair = { address -> hidManager.pairDevice(address) },
-                onMakeDiscoverable = { requestDiscoverable() },
-                onToggleScan = {
-                    if (hidState.isDiscovering) {
+        if (currentScreen == AppScreen.READER) {
+            renderReader()
+        } else {
+            val dismissState = key(currentScreen) { rememberSwipeToDismissBoxState() }
+            SwipeToDismissBox(
+                state = dismissState,
+                onDismissed = {
+                    if (currentScreen == AppScreen.DEVICES) {
                         hidManager.stopDiscovery()
-                    } else {
-                        hidManager.startDiscovery()
                     }
-                },
-                onBack = {
-                    hidManager.stopDiscovery()
                     currentScreen = AppScreen.READER
                 }
-            )
+            ) { isBackground ->
+                if (isBackground) {
+                    renderReader()
+                } else {
+                    when (currentScreen) {
+                        AppScreen.SETTINGS -> SettingsScreen(
+                            settings = settings,
+                            isConnected = hidState.connectionState is ConnectionState.Connected,
+                            activeDeviceName = (hidState.connectionState as? ConnectionState.Connected)?.name,
+                            onUpdateSettings = updateSettingsAndProfile,
+                            onTestTurn = { handleTurnPage(it) },
+                            onOpenDevices = {
+                                hidManager.refreshBondedDevices()
+                                currentScreen = AppScreen.DEVICES
+                            },
+                            onOpenMedia = {
+                                mediaCoordinator.refresh()
+                                currentScreen = AppScreen.MEDIA
+                            },
+                            onBack = { currentScreen = AppScreen.READER }
+                        )
 
-            AppScreen.MEDIA -> MediaScreen(
-                playbackState = playbackState,
-                activeSource = activeMediaSource,
-                isPhoneReachable = isPhoneReachable,
-                isSpotifyConfigured = isSpotifyConfigured,
-                spotifyDevices = spotifyDevices,
-                onToggleSource = {
-                    updateSettingsAndProfile { it.copy(mediaSource = it.mediaSource.next()) }
-                },
-                onCommand = { cmd ->
-                    autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
-                    mediaCoordinator.sendCommand(cmd)
-                },
-                onRefreshDevices = { mediaCoordinator.refreshSpotifyDevices() },
-                onSelectSpotifyDevice = { deviceId ->
-                    mediaCoordinator.transferToSpotifyDevice(deviceId)
-                },
-                onBack = { currentScreen = AppScreen.READER }
-            )
+                        AppScreen.DEVICES -> DevicesScreen(
+                            hidState = hidState,
+                            onConnect = { address -> hidManager.connectByAddress(address) },
+                            onDisconnect = { hidManager.disconnect() },
+                            onPair = { address -> hidManager.pairDevice(address) },
+                            onMakeDiscoverable = { requestDiscoverable() },
+                            onToggleScan = {
+                                if (hidState.isDiscovering) {
+                                    hidManager.stopDiscovery()
+                                } else {
+                                    hidManager.startDiscovery()
+                                }
+                            },
+                            onBack = {
+                                hidManager.stopDiscovery()
+                                currentScreen = AppScreen.READER
+                            }
+                        )
+
+                        AppScreen.MEDIA -> MediaScreen(
+                            playbackState = playbackState,
+                            albumArtBytes = albumArtBytes,
+                            activeSource = activeMediaSource,
+                            isPhoneReachable = isPhoneReachable,
+                            isSpotifyConfigured = isSpotifyConfigured,
+                            spotifyDevices = spotifyDevices,
+                            onToggleSource = {
+                                updateSettingsAndProfile { it.copy(mediaSource = it.mediaSource.next()) }
+                            },
+                            onOpenNativeSpotify = { launchNativeSpotify() },
+                            onCommand = { cmd ->
+                                autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
+                                mediaCoordinator.sendCommand(cmd)
+                            },
+                            onRefreshDevices = { mediaCoordinator.refreshSpotifyDevices() },
+                            onSelectSpotifyDevice = { deviceId ->
+                                mediaCoordinator.transferToSpotifyDevice(deviceId)
+                            },
+                            onBack = { currentScreen = AppScreen.READER }
+                        )
+
+                        AppScreen.READER -> renderReader()
+                    }
+                }
+            }
         }
+    }
+
+    private fun launchNativeSpotify(): Boolean {
+        val intent = packageManager.getLaunchIntentForPackage(SPOTIFY_PACKAGE) ?: return false
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    companion object {
+        private const val SPOTIFY_PACKAGE = "com.spotify.music"
     }
 
     private fun startHidAutoConnect() {

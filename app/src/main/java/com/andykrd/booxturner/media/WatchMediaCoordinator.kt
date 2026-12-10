@@ -42,6 +42,7 @@ class WatchMediaCoordinator(context: Context) {
     val isSpotifyConfigured: StateFlow<Boolean> = _isSpotifyConfigured.asStateFlow()
 
     val isPhoneReachable: StateFlow<Boolean> = phoneClient.isPhoneReachable
+    val albumArtBytes: StateFlow<ByteArray?> = phoneClient.albumArtBytes
 
     private val spotifyCommandMutex = Mutex()
 

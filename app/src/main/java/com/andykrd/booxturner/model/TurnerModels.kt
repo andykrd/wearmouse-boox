@@ -23,6 +23,13 @@ enum class KeyPreset(val label: String, val shortLabel: String) {
     fun next(): KeyPreset = entries[(ordinal + 1) % entries.size]
 }
 
+enum class MusicButtonAction(val label: String) {
+    PHONE_PLAYER("Phone player"),
+    OPEN_SPOTIFY("Open Spotify");
+
+    fun next(): MusicButtonAction = entries[(ordinal + 1) % entries.size]
+}
+
 enum class PageDirection {
     NEXT,
     PREVIOUS
@@ -57,6 +64,7 @@ data class TurnerSettings(
     val keepScreenOn: Boolean = true,
     val autoSleepTimeout: AutoSleepTimeout = AutoSleepTimeout.MIN_15,
     val dimScreen: Boolean = false,
+    val musicButtonAction: MusicButtonAction = MusicButtonAction.PHONE_PLAYER,
     val mediaSource: MediaSource = MediaSource.PHONE,
     val lastDeviceAddress: String? = null,
     val lastDeviceName: String? = null

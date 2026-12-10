@@ -16,6 +16,7 @@ object MediaProtocol {
     const val KEY_IS_PLAYING = "is_playing"
     const val KEY_VOLUME_PERCENT = "volume_percent"
     const val KEY_PLAYER_PACKAGE = "player_package"
+    const val KEY_ALBUM_ART = "album_art"
     const val KEY_UPDATED_AT = "updated_at"
 
     const val KEY_SPOTIFY_CLIENT_ID = "spotify_client_id"

@@ -1,12 +1,14 @@
 package com.andykrd.booxturner.mobile
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.util.Log
 import android.view.KeyEvent
+import java.io.ByteArrayOutputStream
 import com.andykrd.booxturner.shared.MediaCommand
 import com.andykrd.booxturner.shared.MediaPlaybackState
 import com.andykrd.booxturner.shared.MediaProtocol
@@ -44,6 +46,12 @@ object MediaBridgeRepository {
 
     @Volatile
     private var activeController: MediaController? = null
+
+    @Volatile
+    private var cachedArtKey: String = ""
+
+    @Volatile
+    private var cachedArtBytes: ByteArray? = null
 
     internal data class SessionCandidate(
         val packageName: String,
@@ -182,9 +190,21 @@ object MediaBridgeRepository {
             }
         )
 
+        val artKey = "$title|$artist"
+        val artBytes = if (artKey != cachedArtKey || cachedArtBytes == null) {
+            val encoded = encodeAlbumArtThumbnail(metadata)
+            if (encoded != null || title.isBlank()) {
+                cachedArtKey = artKey
+                cachedArtBytes = encoded
+            }
+            cachedArtBytes
+        } else {
+            cachedArtBytes
+        }
+
         _playbackState.value = state
         _activePackageName.value = playerPackage
-        pushStateToWatch(appContext, state, playerPackage)
+        pushStateToWatch(appContext, state, playerPackage, artBytes)
     }
 
     fun executeCommand(context: Context, command: MediaCommand) {
@@ -338,7 +358,32 @@ object MediaBridgeRepository {
         }
     }
 
-    fun pushStateToWatch(context: Context, state: MediaPlaybackState, playerPackage: String) {
+    private fun encodeAlbumArtThumbnail(metadata: MediaMetadata?): ByteArray? {
+        if (metadata == null) return null
+        val rawBitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            ?: return null
+        return runCatching {
+            val size = 128
+            val scaled = if (rawBitmap.width > size || rawBitmap.height > size) {
+                Bitmap.createScaledBitmap(rawBitmap, size, size, true)
+            } else {
+                rawBitmap
+            }
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 72, out)
+            if (scaled !== rawBitmap) scaled.recycle()
+            out.toByteArray()
+        }.getOrNull()
+    }
+
+    fun pushStateToWatch(
+        context: Context,
+        state: MediaPlaybackState,
+        playerPackage: String,
+        albumArtBytes: ByteArray? = cachedArtBytes
+    ) {
         val appContext = context.applicationContext
         scope.launch {
             runCatching {
@@ -348,6 +393,11 @@ object MediaBridgeRepository {
                     dataMap.putBoolean(MediaProtocol.KEY_IS_PLAYING, state.isPlaying)
                     dataMap.putInt(MediaProtocol.KEY_VOLUME_PERCENT, state.volumePercent)
                     dataMap.putString(MediaProtocol.KEY_PLAYER_PACKAGE, playerPackage)
+                    if (albumArtBytes != null && albumArtBytes.isNotEmpty()) {
+                        dataMap.putByteArray(MediaProtocol.KEY_ALBUM_ART, albumArtBytes)
+                    } else {
+                        dataMap.remove(MediaProtocol.KEY_ALBUM_ART)
+                    }
                     dataMap.putLong(MediaProtocol.KEY_UPDATED_AT, System.currentTimeMillis())
                 }.asPutDataRequest().setUrgent()
 
