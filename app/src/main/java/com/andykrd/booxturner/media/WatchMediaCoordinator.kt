@@ -1,6 +1,9 @@
 package com.andykrd.booxturner.media
 
 import android.content.Context
+import android.media.AudioManager
+import android.os.SystemClock
+import android.view.KeyEvent
 import com.andykrd.booxturner.shared.MediaCommand
 import com.andykrd.booxturner.shared.MediaPlaybackState
 import com.andykrd.booxturner.shared.MediaSource
@@ -20,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 
 class WatchMediaCoordinator(context: Context) {
     private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val tokenStore = SpotifyTokenStore(appContext)
     private val spotifyClient = SpotifyConnectClient(tokenStore)
     private val phoneClient = PhoneCompanionClient(
@@ -136,6 +140,13 @@ class WatchMediaCoordinator(context: Context) {
                 MediaSource.PHONE -> {
                     phoneClient.sendCommand(command)
                 }
+                MediaSource.WATCH_LOCAL -> {
+                    executeLocalWatchCommand(command)
+                    val localState = readLocalWatchState()
+                    if (_activeSource.value == MediaSource.WATCH_LOCAL) {
+                        _playbackState.value = localState
+                    }
+                }
                 MediaSource.SPOTIFY_DIRECT -> {
                     spotifyCommandMutex.withLock {
                         val current = _spotifyPlaybackState.value
@@ -157,6 +168,12 @@ class WatchMediaCoordinator(context: Context) {
         scope.launch {
             when (source) {
                 MediaSource.PHONE -> phoneClient.refreshState()
+                MediaSource.WATCH_LOCAL -> {
+                    val localState = readLocalWatchState()
+                    if (_activeSource.value == MediaSource.WATCH_LOCAL) {
+                        _playbackState.value = localState
+                    }
+                }
                 MediaSource.SPOTIFY_DIRECT -> fetchAndPublishSpotifyState()
             }
         }
@@ -248,8 +265,48 @@ class WatchMediaCoordinator(context: Context) {
     private fun publishActivePlaybackState() {
         _playbackState.value = when (_activeSource.value) {
             MediaSource.PHONE -> phoneClient.playbackState.value
+            MediaSource.WATCH_LOCAL -> readLocalWatchState()
             MediaSource.SPOTIFY_DIRECT -> _spotifyPlaybackState.value
         }
+    }
+
+    private fun executeLocalWatchCommand(command: MediaCommand) {
+        when (command) {
+            MediaCommand.PLAY_PAUSE -> dispatchLocalMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            MediaCommand.NEXT -> dispatchLocalMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+            MediaCommand.PREVIOUS -> dispatchLocalMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            MediaCommand.VOLUME_UP -> audioManager.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                AudioManager.ADJUST_RAISE,
+                0
+            )
+            MediaCommand.VOLUME_DOWN -> audioManager.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                AudioManager.ADJUST_LOWER,
+                0
+            )
+            MediaCommand.REQUEST_STATE -> Unit
+        }
+    }
+
+    private fun dispatchLocalMediaKey(keyCode: Int) {
+        val now = SystemClock.uptimeMillis()
+        audioManager.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+        audioManager.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+    }
+
+    private fun readLocalWatchState(): MediaPlaybackState {
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val pct = if (maxVol > 0) (curVol * 100 / maxVol).coerceIn(0, 100) else -1
+        return MediaPlaybackState(
+            title = "Watch Media",
+            artist = "Spotify / Watch",
+            isPlaying = audioManager.isMusicActive,
+            volumePercent = pct,
+            source = MediaSource.WATCH_LOCAL,
+            isAvailable = true
+        )
     }
 
     private fun initialSpotifyState(): MediaPlaybackState = if (tokenStore.isConfigured) {
