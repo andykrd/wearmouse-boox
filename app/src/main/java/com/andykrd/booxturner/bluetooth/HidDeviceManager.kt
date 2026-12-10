@@ -503,13 +503,26 @@ class HidDeviceManager(
     }
 
     fun ensureConnected(preferredAddress: String?) {
-        if (userDisconnected || preferredAddress == null) return
         if (adapter?.isEnabled != true) return
-        if (connectedDevice != null) return
         if (!isStarted) {
-            start(autoConnectAddress = preferredAddress)
+            start(autoConnectAddress = if (userDisconnected) null else preferredAddress)
             return
         }
+        val proxy = hidDeviceProxy
+        if (proxy == null) {
+            connectProfileProxy()
+        } else if (!isAppRegistered) {
+            // Android 14+/16 rejects registerApp() if called before Activity is foreground;
+            // retry cleanly now that the Activity is resumed in foreground.
+            registerRetryCount = 0
+            if (!userDisconnected && preferredAddress != null) {
+                pendingConnectAddress = preferredAddress
+            }
+            registerSdpApp(proxy)
+            return
+        }
+        if (userDisconnected || preferredAddress == null) return
+        if (connectedDevice != null) return
         connectByAddress(preferredAddress)
     }
 
