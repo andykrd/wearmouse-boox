@@ -1,5 +1,8 @@
 package com.andykrd.booxturner.model
 
+import com.andykrd.booxturner.shared.AutoSleepTimeout
+import com.andykrd.booxturner.shared.MediaSource
+import com.andykrd.booxturner.shared.TapZoneLayout
 import kotlin.math.abs
 
 enum class ControlMode(val label: String, val shortLabel: String) {
@@ -14,7 +17,8 @@ enum class KeyPreset(val label: String, val shortLabel: String) {
     VOLUME("Volume (Dn/Up)", "Vol"),
     PAGE("Page (Dn/Up)", "Pg"),
     ARROWS_LR("Arrows (→/←)", "←→"),
-    ARROWS_UD("Arrows (↓/↑)", "↑↓");
+    ARROWS_UD("Arrows (↓/↑)", "↑↓"),
+    SPACE("Space / Back", "Spc");
 
     fun next(): KeyPreset = entries[(ordinal + 1) % entries.size]
 }
@@ -30,6 +34,8 @@ sealed interface HidKeyAction {
 }
 
 object HidScanCodes {
+    const val KEY_BACKSPACE = 0x2A
+    const val KEY_SPACE = 0x2C
     const val KEY_PAGE_UP = 0x4B
     const val KEY_PAGE_DOWN = 0x4E
     const val KEY_RIGHT = 0x4F
@@ -46,9 +52,12 @@ data class TurnerSettings(
     val keyPreset: KeyPreset = KeyPreset.VOLUME,
     val invertDirection: Boolean = false,
     val rotaryEnabled: Boolean = true,
+    val tapZoneLayout: TapZoneLayout = TapZoneLayout.LEFT_RIGHT,
     val hapticEnabled: Boolean = true,
     val keepScreenOn: Boolean = true,
+    val autoSleepTimeout: AutoSleepTimeout = AutoSleepTimeout.MIN_15,
     val dimScreen: Boolean = false,
+    val mediaSource: MediaSource = MediaSource.PHONE,
     val lastDeviceAddress: String? = null,
     val lastDeviceName: String? = null
 )
@@ -87,6 +96,12 @@ fun resolvePageAction(
         } else {
             HidKeyAction.Keyboard(HidScanCodes.KEY_UP)
         }
+
+        KeyPreset.SPACE -> if (effective == PageDirection.NEXT) {
+            HidKeyAction.Keyboard(HidScanCodes.KEY_SPACE)
+        } else {
+            HidKeyAction.Keyboard(HidScanCodes.KEY_BACKSPACE)
+        }
     }
 }
 
@@ -112,15 +127,27 @@ object GestureClassifier {
 
     /**
      * Asymmetric tap zone layout for one-finger blind reading:
-     * - Left 32% of screen width -> PREVIOUS page
-     * - Right 68% of screen width -> NEXT page
+     * - LEFT_RIGHT: Left 32% -> PREVIOUS, Right 68% -> NEXT
+     * - TOP_BOTTOM: Top 32% -> PREVIOUS, Bottom 68% -> NEXT
      */
-    fun classifyTapZone(tapX: Float, widthPx: Float, prevZoneFraction: Float = 0.32f): PageDirection {
-        if (widthPx <= 0f) return PageDirection.NEXT
-        return if (tapX < widthPx * prevZoneFraction) {
-            PageDirection.PREVIOUS
-        } else {
-            PageDirection.NEXT
+    fun classifyTapZone(
+        tapX: Float,
+        widthPx: Float,
+        tapY: Float = 0f,
+        heightPx: Float = widthPx,
+        layout: TapZoneLayout = TapZoneLayout.LEFT_RIGHT,
+        prevZoneFraction: Float = 0.32f
+    ): PageDirection = when (layout) {
+        TapZoneLayout.LEFT_RIGHT -> {
+            if (widthPx <= 0f) PageDirection.NEXT
+            else if (tapX < widthPx * prevZoneFraction) PageDirection.PREVIOUS
+            else PageDirection.NEXT
+        }
+
+        TapZoneLayout.TOP_BOTTOM -> {
+            if (heightPx <= 0f) PageDirection.NEXT
+            else if (tapY < heightPx * prevZoneFraction) PageDirection.PREVIOUS
+            else PageDirection.NEXT
         }
     }
 }

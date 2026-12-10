@@ -1,46 +1,47 @@
-# Boox Turner (Wear OS Bluetooth HID Page Turner)
+# Boox Turner — Wear OS E-Reader Remote & Media Companion
 
-Ultra-lightweight Wear OS remote built for turning pages on **Onyx Boox** (and any Android e-ink reader, tablet, phone, or computer) directly from a smartwatch over native **Bluetooth HID** — no companion app required on the e-reader.
+Ultra-lightweight **Wear OS** Bluetooth HID remote for turning pages on **Onyx Boox** (and any Android e-ink reader, tablet, phone, or computer) directly from a smartwatch — plus a built-in **Media / Spotify mini-controller** powered by either a **Phone Companion** (for Galaxy S26 Ultra / Android phones) or **Spotify Direct Connect** (Spotify Web API over Wi-Fi/LTE).
 
-Originated as a heavily streamlined fork of [`ginkage/wearmouse`](https://github.com/ginkage/wearmouse), rewritten in **Kotlin + Jetpack Compose for Wear OS** with all C++/NDK/air-mouse code removed and a dedicated **Consumer Control** (`Volume Up` / `Volume Down`) HID report added.
+Originated as a heavily streamlined fork of [`ginkage/wearmouse`](https://github.com/ginkage/wearmouse), rebuilt as a clean 3-module **Kotlin + Jetpack Compose** project (`:shared`, `:app`, `:mobile`) with zero C++/NDK/air-mouse bloat.
 
-## Features
-- **Zero app needed on the e-reader:** pairs as a standard Bluetooth HID Keyboard + Consumer Control device.
-- **Pure black AMOLED Reader UI:** designed for dark-room reading with optional **Keep screen on** and **Night dim** (ultra-low brightness).
-- **Wear OS Swipe-to-Dismiss disabled:** swiping right never accidentally exits the app.
-- **Flexible controls (switchable on the watch):**
-  - `Swipes only` — left/up = Next, right/down = Previous (zero accidental taps).
-  - `Taps only` — asymmetric blind-reading zones (left 32% = Previous, right 68% = Next).
-  - `Swipes + Taps` — both active at once.
-  - **Rotary bezel / crown** support with debounce & cooldown.
-- **Key presets for any reader app:**
-  - `Volume (Dn/Up)` — HID Consumer Control `0xEA` / `0xE9` (matches Onyx Boox physical side buttons).
-  - `Page (Dn/Up)` — USB HID `0x4E` / `0x4B`.
-  - `Arrows (→/←)` — USB HID `0x4F` / `0x50`.
-  - `Arrows (↓/↑)` — USB HID `0x51` / `0x52`.
-  - Plus **Invert direction** toggle and distinct haptic feedback (single click for Next, double micro-tick for Previous).
-- **Smart auto-reconnect:** remembers your last connected e-reader and prioritizes Boox/e-ink devices at the top of the paired list.
+## Modules
+| Module | Target | Purpose |
+| --- | --- | --- |
+| `:app` | Wear OS (`com.andykrd.booxturner`) | Bluetooth HID page turner, Wear OS Tile, Per-Device Profiles, Auto-Sleep Timer, and built-in Media / Spotify Connect mini-player |
+| `:mobile` | Android Phone (`com.andykrd.booxturner`) | Phone Companion bridging any active phone media session (Spotify, Chromecast, YouTube Music, audiobooks) via Wear OS Data Layer + 1-tap Spotify PKCE OAuth sync to the watch |
+| `:shared` | Android Library | Shared Data Layer protocol (`MediaProtocol`), media models, and settings enums |
 
-## First-Time Pairing (Onyx Boox Go 7)
-1. Launch **Boox Turner** on your Wear OS watch and grant Bluetooth permissions.
-2. Tap the top status pill → **Make visible**.
-3. On your Onyx Boox, open **Settings → Bluetooth**, select your watch, and pair.
-4. *(If you previously paired your watch with another HID app like WearMouse, tap **Forget/Unpair** on the Boox first so Android refreshes the cached Bluetooth HID descriptor.)*
+## Watch Features (`:app`)
+- **Zero app needed on the e-reader:** native Bluetooth HID Keyboard + Consumer Control (`Volume Up/Down`, `Page Up/Down`, `Arrows ←/→`, `Arrows ↑/↓`, `Space/Backspace`).
+- **AMOLED Night-Reader UI:** pure black `#000000` background, Wear OS Swipe-to-Dismiss disabled, distinct haptics (click = Next, double-tick = Previous), **Night dim** brightness, and **Auto-sleep** inactivity timer (`Always on` / `5m` / `15m` / `30m`).
+- **Flexible gestures:** `Swipes only`, `Taps only` (`Left/Right` or `Top/Bottom` 32%/68% zones), `Swipes + Taps`, and **Rotary bezel / crown** support.
+- **Per-Device Profiles:** automatically remembers your control mode, key preset, tap layout, invert, and rotary settings separately per Bluetooth device (`Go7`, `MacBook`, `iPad`, etc.).
+- **Wear OS Tile:** 1-swipe tile right next to the watch face showing your last e-reader and launching straight into Reader mode.
+- **Built-in Media Mini-Player (`♪`):**
+  - **Phone mode:** controls Spotify, Chromecast, YouTube Music, or audiobooks playing on your phone via `:mobile` Companion (including rotary bezel volume control).
+  - **Spotify Direct mode:** controls Spotify Web API directly from the watch over Wi-Fi/LTE, including switching active **Spotify Connect / Chromecast speakers** (`Speakers` list).
 
-## Build & Test
+## Build, Test & Deploy
 Requires JDK 17/21 and Android SDK (API 36).
 
 ```powershell
-# Run unit tests
+# Run all unit tests (:app + :mobile)
 .\gradlew.bat testDebugUnitTest
 
-# Build debug APK
+# Build both Watch (:app) and Phone (:mobile) debug APKs
 .\gradlew.bat assembleDebug
 
-# Install onto a connected Wear OS watch via ADB
+# Install Watch app onto Galaxy Watch 7
 adb -s <WATCH_SERIAL> install -r -g app\build\outputs\apk\debug\app-debug.apk
-adb -s <WATCH_SERIAL> shell am start -n com.andykrd.booxturner/.MainActivity
+
+# Install Phone Companion onto Galaxy S26 Ultra
+adb -s <PHONE_SERIAL> install -r mobile\build\outputs\apk\debug\mobile-debug.apk
 ```
+
+### Setting up Phone Companion & Optional Spotify Direct
+1. Install `mobile-debug.apk` on your phone (must share the same debug signing key as `app-debug.apk` so Wear OS Data Layer connects!).
+2. Open **Boox Turner Companion** on the phone → tap **Grant Access** for Notification Access → live track metadata and Play/Pause/Skip/Volume instantly appear on your watch's `♪` screen.
+3. *(Optional, for standalone Watch Spotify without phone)*: create a free app at `developer.spotify.com` with redirect URI `booxturner://spotify-callback`, paste your `Client ID` in the Phone Companion app, and tap **Authorize & Sync to Watch** — tokens sync automatically to the watch over Wear OS Data Layer.
 
 ## License
 Apache License 2.0 (preserving original license from [`ginkage/wearmouse`](https://github.com/ginkage/wearmouse)).

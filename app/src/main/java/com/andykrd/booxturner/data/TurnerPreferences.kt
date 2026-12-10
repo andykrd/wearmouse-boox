@@ -5,6 +5,9 @@ import android.content.SharedPreferences
 import com.andykrd.booxturner.model.ControlMode
 import com.andykrd.booxturner.model.KeyPreset
 import com.andykrd.booxturner.model.TurnerSettings
+import com.andykrd.booxturner.shared.AutoSleepTimeout
+import com.andykrd.booxturner.shared.MediaSource
+import com.andykrd.booxturner.shared.TapZoneLayout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,14 +22,20 @@ class TurnerPreferences(context: Context) {
     private fun load(): TurnerSettings {
         val modeName = prefs.getString(KEY_CONTROL_MODE, ControlMode.SWIPES.name)
         val presetName = prefs.getString(KEY_KEY_PRESET, KeyPreset.VOLUME.name)
+        val tapLayoutName = prefs.getString(KEY_TAP_LAYOUT, TapZoneLayout.LEFT_RIGHT.name)
+        val sleepName = prefs.getString(KEY_AUTO_SLEEP, AutoSleepTimeout.MIN_15.name)
+        val sourceName = prefs.getString(KEY_MEDIA_SOURCE, MediaSource.PHONE.name)
         return TurnerSettings(
             controlMode = ControlMode.entries.firstOrNull { it.name == modeName } ?: ControlMode.SWIPES,
             keyPreset = KeyPreset.entries.firstOrNull { it.name == presetName } ?: KeyPreset.VOLUME,
             invertDirection = prefs.getBoolean(KEY_INVERT, false),
             rotaryEnabled = prefs.getBoolean(KEY_ROTARY, true),
+            tapZoneLayout = TapZoneLayout.entries.firstOrNull { it.name == tapLayoutName } ?: TapZoneLayout.LEFT_RIGHT,
             hapticEnabled = prefs.getBoolean(KEY_HAPTIC, true),
             keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true),
+            autoSleepTimeout = AutoSleepTimeout.entries.firstOrNull { it.name == sleepName } ?: AutoSleepTimeout.MIN_15,
             dimScreen = prefs.getBoolean(KEY_DIM_SCREEN, false),
+            mediaSource = MediaSource.entries.firstOrNull { it.name == sourceName } ?: MediaSource.PHONE,
             lastDeviceAddress = prefs.getString(KEY_LAST_ADDRESS, null),
             lastDeviceName = prefs.getString(KEY_LAST_NAME, null)
         )
@@ -40,9 +49,12 @@ class TurnerPreferences(context: Context) {
             .putString(KEY_KEY_PRESET, updated.keyPreset.name)
             .putBoolean(KEY_INVERT, updated.invertDirection)
             .putBoolean(KEY_ROTARY, updated.rotaryEnabled)
+            .putString(KEY_TAP_LAYOUT, updated.tapZoneLayout.name)
             .putBoolean(KEY_HAPTIC, updated.hapticEnabled)
             .putBoolean(KEY_KEEP_SCREEN_ON, updated.keepScreenOn)
+            .putString(KEY_AUTO_SLEEP, updated.autoSleepTimeout.name)
             .putBoolean(KEY_DIM_SCREEN, updated.dimScreen)
+            .putString(KEY_MEDIA_SOURCE, updated.mediaSource.name)
             .putString(KEY_LAST_ADDRESS, updated.lastDeviceAddress)
             .putString(KEY_LAST_NAME, updated.lastDeviceName)
             .apply()
@@ -54,9 +66,12 @@ class TurnerPreferences(context: Context) {
         private const val KEY_KEY_PRESET = "key_preset"
         private const val KEY_INVERT = "invert_direction"
         private const val KEY_ROTARY = "rotary_enabled"
+        private const val KEY_TAP_LAYOUT = "tap_zone_layout"
         private const val KEY_HAPTIC = "haptic_enabled"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        private const val KEY_AUTO_SLEEP = "auto_sleep_timeout"
         private const val KEY_DIM_SCREEN = "dim_screen"
+        private const val KEY_MEDIA_SOURCE = "media_source"
         private const val KEY_LAST_ADDRESS = "last_device_address"
         private const val KEY_LAST_NAME = "last_device_name"
     }

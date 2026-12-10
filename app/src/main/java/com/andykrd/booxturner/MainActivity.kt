@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,28 +39,41 @@ import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import com.andykrd.booxturner.bluetooth.ConnectionState
 import com.andykrd.booxturner.bluetooth.HidDeviceManager
+import com.andykrd.booxturner.data.DeviceProfile
+import com.andykrd.booxturner.data.DeviceProfileStore
 import com.andykrd.booxturner.data.TurnerPreferences
+import com.andykrd.booxturner.media.WatchMediaCoordinator
+import com.andykrd.booxturner.model.AutoSleepTracker
 import com.andykrd.booxturner.model.PageDirection
+import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.model.resolvePageAction
+import com.andykrd.booxturner.tile.BooxTileService
 import com.andykrd.booxturner.ui.DevicesScreen
 import com.andykrd.booxturner.ui.HapticHelper
+import com.andykrd.booxturner.ui.MediaScreen
 import com.andykrd.booxturner.ui.ReaderScreen
 import com.andykrd.booxturner.ui.SettingsScreen
+import kotlinx.coroutines.delay
 
 private enum class AppScreen {
     READER,
     SETTINGS,
-    DEVICES
+    DEVICES,
+    MEDIA
 }
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var preferences: TurnerPreferences
+    private lateinit var profileStore: DeviceProfileStore
     private lateinit var hidManager: HidDeviceManager
+    private lateinit var mediaCoordinator: WatchMediaCoordinator
     private lateinit var hapticHelper: HapticHelper
+    private val autoSleepTracker = AutoSleepTracker(SystemClock.elapsedRealtime())
 
     private var hasBtPermissions by mutableStateOf(false)
     private var currentScreen by mutableStateOf(AppScreen.READER)
+    private var lastActivityTick by mutableLongStateOf(0L)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -82,11 +97,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         preferences = TurnerPreferences(this)
+        profileStore = DeviceProfileStore(this)
         hapticHelper = HapticHelper(this)
+        mediaCoordinator = WatchMediaCoordinator(this)
+        mediaCoordinator.start(preferences.settings.value.mediaSource)
+
         hidManager = HidDeviceManager(this) { address, name ->
-            preferences.update {
-                it.copy(lastDeviceAddress = address, lastDeviceName = name)
-            }
+            onBluetoothDeviceConnected(address, name)
         }
 
         hasBtPermissions = checkBluetoothPermissions()
@@ -105,16 +122,57 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
+        lastActivityTick++
         hasBtPermissions = checkBluetoothPermissions()
         if (hasBtPermissions) {
             hidManager.refreshBondedDevices()
             hidManager.ensureConnected(preferences.settings.value.lastDeviceAddress)
         }
+        mediaCoordinator.refresh()
     }
 
     override fun onDestroy() {
+        mediaCoordinator.stop()
         hidManager.stop()
         super.onDestroy()
+    }
+
+    private fun onBluetoothDeviceConnected(address: String, name: String) {
+        val existingProfile = profileStore.getProfile(address)
+        if (existingProfile != null) {
+            preferences.update { current ->
+                current.copy(
+                    controlMode = existingProfile.controlMode,
+                    keyPreset = existingProfile.keyPreset,
+                    invertDirection = existingProfile.invertDirection,
+                    rotaryEnabled = existingProfile.rotaryEnabled,
+                    tapZoneLayout = existingProfile.tapZoneLayout,
+                    lastDeviceAddress = address,
+                    lastDeviceName = name
+                )
+            }
+        } else {
+            preferences.update { current ->
+                current.copy(lastDeviceAddress = address, lastDeviceName = name)
+            }
+            saveCurrentProfileForDevice(address, name, preferences.settings.value)
+        }
+        BooxTileService.requestUpdate(this)
+    }
+
+    private fun saveCurrentProfileForDevice(address: String, name: String, settings: TurnerSettings) {
+        profileStore.saveProfile(
+            DeviceProfile(
+                address = address,
+                deviceName = name,
+                controlMode = settings.controlMode,
+                keyPreset = settings.keyPreset,
+                invertDirection = settings.invertDirection,
+                rotaryEnabled = settings.rotaryEnabled,
+                tapZoneLayout = settings.tapZoneLayout
+            )
+        )
     }
 
     @Composable
@@ -126,15 +184,26 @@ class MainActivity : ComponentActivity() {
 
         val settings by preferences.settings.collectAsStateWithLifecycle()
         val hidState by hidManager.state.collectAsStateWithLifecycle()
+        val playbackState by mediaCoordinator.playbackState.collectAsStateWithLifecycle()
+        val activeMediaSource by mediaCoordinator.activeSource.collectAsStateWithLifecycle()
+        val isPhoneReachable by mediaCoordinator.isPhoneReachable.collectAsStateWithLifecycle()
+        val isSpotifyConfigured by mediaCoordinator.isSpotifyConfigured.collectAsStateWithLifecycle()
+        val spotifyDevices by mediaCoordinator.spotifyDevices.collectAsStateWithLifecycle()
 
-        // Keep screen on & night dim brightness only on Reader screen
-        LaunchedEffect(currentScreen, settings.keepScreenOn, settings.dimScreen) {
+        // Keep WearMediaCoordinator synced with selected source preference
+        LaunchedEffect(settings.mediaSource) {
+            mediaCoordinator.setSource(settings.mediaSource)
+        }
+
+        // Keep screen on (with auto-sleep inactivity timeout) & night dim brightness on Reader screen
+        LaunchedEffect(
+            currentScreen,
+            settings.keepScreenOn,
+            settings.autoSleepTimeout,
+            settings.dimScreen,
+            lastActivityTick
+        ) {
             val isReader = currentScreen == AppScreen.READER
-            if (isReader && settings.keepScreenOn) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
             val lp = window.attributes
             lp.screenBrightness = if (isReader && settings.dimScreen) {
                 0.02f
@@ -142,6 +211,22 @@ class MainActivity : ComponentActivity() {
                 WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             }
             window.attributes = lp
+
+            while (true) {
+                val keepOn = autoSleepTracker.shouldKeepScreenOn(
+                    isReaderScreen = isReader,
+                    keepScreenOnSetting = settings.keepScreenOn,
+                    timeout = settings.autoSleepTimeout,
+                    nowMs = SystemClock.elapsedRealtime()
+                )
+                if (keepOn) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                if (!isReader || !settings.keepScreenOn || !keepOn) break
+                delay(15_000L)
+            }
         }
 
         BackHandler(enabled = currentScreen != AppScreen.READER) {
@@ -151,7 +236,19 @@ class MainActivity : ComponentActivity() {
             currentScreen = AppScreen.READER
         }
 
+        val updateSettingsAndProfile: ((TurnerSettings) -> TurnerSettings) -> Unit = { transform ->
+            preferences.update(transform)
+            val updated = preferences.settings.value
+            val conn = hidState.connectionState
+            if (conn is ConnectionState.Connected) {
+                saveCurrentProfileForDevice(conn.address, conn.name, updated)
+            }
+            BooxTileService.requestUpdate(this)
+        }
+
         val handleTurnPage: (PageDirection) -> Boolean = { direction ->
+            autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
+            lastActivityTick++
             val action = resolvePageAction(
                 direction = direction,
                 preset = settings.keyPreset,
@@ -172,10 +269,15 @@ class MainActivity : ComponentActivity() {
             AppScreen.READER -> ReaderScreen(
                 connectionState = hidState.connectionState,
                 settings = settings,
+                isMediaPlaying = playbackState.isPlaying,
                 onTurnPage = handleTurnPage,
                 onOpenDevices = {
                     hidManager.refreshBondedDevices()
                     currentScreen = AppScreen.DEVICES
+                },
+                onOpenMedia = {
+                    mediaCoordinator.refresh()
+                    currentScreen = AppScreen.MEDIA
                 },
                 onOpenSettings = {
                     currentScreen = AppScreen.SETTINGS
@@ -185,11 +287,16 @@ class MainActivity : ComponentActivity() {
             AppScreen.SETTINGS -> SettingsScreen(
                 settings = settings,
                 isConnected = hidState.connectionState is ConnectionState.Connected,
-                onUpdateSettings = { preferences.update(it) },
+                activeDeviceName = (hidState.connectionState as? ConnectionState.Connected)?.name,
+                onUpdateSettings = updateSettingsAndProfile,
                 onTestTurn = { handleTurnPage(it) },
                 onOpenDevices = {
                     hidManager.refreshBondedDevices()
                     currentScreen = AppScreen.DEVICES
+                },
+                onOpenMedia = {
+                    mediaCoordinator.refresh()
+                    currentScreen = AppScreen.MEDIA
                 },
                 onBack = { currentScreen = AppScreen.READER }
             )
@@ -211,6 +318,26 @@ class MainActivity : ComponentActivity() {
                     hidManager.stopDiscovery()
                     currentScreen = AppScreen.READER
                 }
+            )
+
+            AppScreen.MEDIA -> MediaScreen(
+                playbackState = playbackState,
+                activeSource = activeMediaSource,
+                isPhoneReachable = isPhoneReachable,
+                isSpotifyConfigured = isSpotifyConfigured,
+                spotifyDevices = spotifyDevices,
+                onToggleSource = {
+                    updateSettingsAndProfile { it.copy(mediaSource = it.mediaSource.next()) }
+                },
+                onCommand = { cmd ->
+                    autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
+                    mediaCoordinator.sendCommand(cmd)
+                },
+                onRefreshDevices = { mediaCoordinator.refreshSpotifyDevices() },
+                onSelectSpotifyDevice = { deviceId ->
+                    mediaCoordinator.transferToSpotifyDevice(deviceId)
+                },
+                onBack = { currentScreen = AppScreen.READER }
             )
         }
     }

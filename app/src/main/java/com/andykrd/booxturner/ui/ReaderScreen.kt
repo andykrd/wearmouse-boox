@@ -55,6 +55,7 @@ import com.andykrd.booxturner.model.KeyPreset
 import com.andykrd.booxturner.model.PageDirection
 import com.andykrd.booxturner.model.RotaryStepAccumulator
 import com.andykrd.booxturner.model.TurnerSettings
+import com.andykrd.booxturner.shared.TapZoneLayout
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
 
@@ -62,8 +63,10 @@ import kotlin.math.hypot
 fun ReaderScreen(
     connectionState: ConnectionState,
     settings: TurnerSettings,
+    isMediaPlaying: Boolean = false,
     onTurnPage: (PageDirection) -> Boolean,
     onOpenDevices: () -> Unit,
+    onOpenMedia: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     var lastDirection by remember { mutableStateOf<PageDirection?>(null) }
@@ -126,7 +129,12 @@ fun ReaderScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(settings.controlMode, settings.keyPreset, settings.invertDirection) {
+                .pointerInput(
+                    settings.controlMode,
+                    settings.keyPreset,
+                    settings.invertDirection,
+                    settings.tapZoneLayout
+                ) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startPos = down.position
@@ -163,7 +171,10 @@ fun ReaderScreen(
                                 if (!swipeFired && tapsEnabled && maxDragDist <= tapSlopPx) {
                                     val tapDir = GestureClassifier.classifyTapZone(
                                         tapX = startPos.x,
-                                        widthPx = size.width.toFloat()
+                                        widthPx = size.width.toFloat(),
+                                        tapY = startPos.y,
+                                        heightPx = size.height.toFloat(),
+                                        layout = settings.tapZoneLayout
                                     )
                                     lastDirection = tapDir
                                     lastTurnCounter++
@@ -178,13 +189,23 @@ fun ReaderScreen(
             // Subtle OLED border ring for directional feedback
             Canvas(modifier = Modifier.fillMaxSize()) {
                 if (showTapZones) {
-                    val splitX = size.width * 0.32f
-                    drawLine(
-                        color = Color(0xFF1E2430),
-                        start = Offset(splitX, size.height * 0.24f),
-                        end = Offset(splitX, size.height * 0.76f),
-                        strokeWidth = 2f
-                    )
+                    if (settings.tapZoneLayout == TapZoneLayout.TOP_BOTTOM) {
+                        val splitY = size.height * 0.34f
+                        drawLine(
+                            color = Color(0xFF1E2430),
+                            start = Offset(size.width * 0.22f, splitY),
+                            end = Offset(size.width * 0.78f, splitY),
+                            strokeWidth = 2f
+                        )
+                    } else {
+                        val splitX = size.width * 0.32f
+                        drawLine(
+                            color = Color(0xFF1E2430),
+                            start = Offset(splitX, size.height * 0.24f),
+                            end = Offset(splitX, size.height * 0.76f),
+                            strokeWidth = 2f
+                        )
+                    }
                 }
                 drawCircle(
                     color = ringColor,
@@ -194,7 +215,53 @@ fun ReaderScreen(
             }
 
             // Center subtle visual guide
-            if (showTapZones) {
+            if (showTapZones && settings.tapZoneLayout == TapZoneLayout.TOP_BOTTOM) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier.weight(0.28f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "PREV",
+                            color = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
+                                Color(0xFFFBBF24)
+                            } else {
+                                Color(0xFF475569)
+                            },
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Box(
+                        modifier = Modifier.weight(0.72f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = "Next",
+                                tint = if (flashActive && lastDirection == PageDirection.NEXT) {
+                                    Color(0xFF38BDF8)
+                                } else {
+                                    Color(0xFF64748B)
+                                },
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Text(
+                                text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else "NEXT",
+                                color = Color(0xFF64748B),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            } else if (showTapZones) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -331,30 +398,57 @@ fun ReaderScreen(
             )
         }
 
-        // Bottom Preset / Mode / Settings Pill
+        // Bottom Preset / Settings Pill + Mini Media button
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color(0xFF11151E))
-                .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(50))
-                .clickable(onClick = onOpenSettings)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = "${settings.keyPreset.shortLabel} · ${settings.controlMode.shortLabel}",
-                color = Color(0xFF94A3B8),
-                fontSize = 11.sp
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                painter = painterResource(R.drawable.ic_settings),
-                contentDescription = "Settings",
-                tint = Color(0xFF94A3B8),
-                modifier = Modifier.size(14.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF11151E))
+                    .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(50))
+                    .clickable(onClick = onOpenSettings)
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${settings.keyPreset.shortLabel} · ${settings.controlMode.shortLabel}",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 11.sp
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Icon(
+                    painter = painterResource(R.drawable.ic_settings),
+                    contentDescription = "Settings",
+                    tint = Color(0xFF94A3B8),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFF11151E))
+                    .border(
+                        width = 1.dp,
+                        color = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF1F2937),
+                        shape = CircleShape
+                    )
+                    .clickable(onClick = onOpenMedia)
+                    .padding(7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_music_note),
+                    contentDescription = "Media",
+                    tint = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF94A3B8),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 }
@@ -366,8 +460,10 @@ fun ReaderScreenSwipesPreview() {
         ReaderScreen(
             connectionState = ConnectionState.Connected("AA:BB:CC", "BOOX Go 7"),
             settings = TurnerSettings(controlMode = ControlMode.SWIPES, keyPreset = KeyPreset.VOLUME),
+            isMediaPlaying = true,
             onTurnPage = { true },
             onOpenDevices = {},
+            onOpenMedia = {},
             onOpenSettings = {}
         )
     }
@@ -380,8 +476,10 @@ fun ReaderScreenTapsPreview() {
         ReaderScreen(
             connectionState = ConnectionState.Connected("AA:BB:CC", "BOOX Go 7"),
             settings = TurnerSettings(controlMode = ControlMode.TAPS, keyPreset = KeyPreset.PAGE),
+            isMediaPlaying = false,
             onTurnPage = { true },
             onOpenDevices = {},
+            onOpenMedia = {},
             onOpenSettings = {}
         )
     }

@@ -38,9 +38,11 @@ import com.andykrd.booxturner.model.TurnerSettings
 fun SettingsScreen(
     settings: TurnerSettings,
     isConnected: Boolean,
+    activeDeviceName: String? = null,
     onUpdateSettings: ((TurnerSettings) -> TurnerSettings) -> Unit,
     onTestTurn: (PageDirection) -> Unit,
     onOpenDevices: () -> Unit,
+    onOpenMedia: () -> Unit,
     onBack: () -> Unit
 ) {
     val listState = rememberScalingLazyListState()
@@ -74,6 +76,17 @@ fun SettingsScreen(
                 )
             }
 
+            if (!activeDeviceName.isNullOrBlank()) {
+                item {
+                    Text(
+                        text = "Profile: $activeDeviceName",
+                        color = Color(0xFF38BDF8),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
             item {
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
@@ -82,6 +95,19 @@ fun SettingsScreen(
                     },
                     label = { Text("Control mode", fontWeight = FontWeight.Medium) },
                     secondaryLabel = { Text(settings.controlMode.label, color = Color(0xFF38BDF8)) },
+                    icon = { Icon(painterResource(R.drawable.ic_touch), contentDescription = null) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
+                )
+            }
+
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onUpdateSettings { it.copy(tapZoneLayout = it.tapZoneLayout.next()) }
+                    },
+                    label = { Text("Tap zones", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = { Text(settings.tapZoneLayout.label, color = Color(0xFF38BDF8)) },
                     icon = { Icon(painterResource(R.drawable.ic_touch), contentDescription = null) },
                     colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
                 )
@@ -192,6 +218,41 @@ fun SettingsScreen(
             }
 
             item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onUpdateSettings { it.copy(autoSleepTimeout = it.autoSleepTimeout.next()) }
+                    },
+                    label = { Text("Auto-sleep", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = { Text(settings.autoSleepTimeout.label, color = Color(0xFF38BDF8)) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
+                )
+            }
+
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onUpdateSettings { it.copy(mediaSource = it.mediaSource.next()) }
+                    },
+                    label = { Text("Media source", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = { Text(settings.mediaSource.label, color = Color(0xFF1DB954)) },
+                    icon = { Icon(painterResource(R.drawable.ic_music_note), contentDescription = null) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
+                )
+            }
+
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenMedia,
+                    label = { Text("Media player") },
+                    icon = { Icon(painterResource(R.drawable.ic_music_note), contentDescription = null) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
+                )
+            }
+
+            item {
                 ToggleChip(
                     modifier = Modifier.fillMaxWidth(),
                     checked = settings.dimScreen,
@@ -228,9 +289,11 @@ fun SettingsScreenPreview() {
         SettingsScreen(
             settings = TurnerSettings(controlMode = ControlMode.SWIPES, keyPreset = KeyPreset.VOLUME),
             isConnected = true,
+            activeDeviceName = "Go7",
             onUpdateSettings = {},
             onTestTurn = {},
             onOpenDevices = {},
+            onOpenMedia = {},
             onBack = {}
         )
     }

@@ -68,6 +68,15 @@ class KeyPresetMappingTest {
         assertEquals(ControlMode.SWIPES, ControlMode.BOTH.next())
 
         assertEquals(KeyPreset.PAGE, KeyPreset.VOLUME.next())
-        assertEquals(KeyPreset.VOLUME, KeyPreset.ARROWS_UD.next())
+        assertEquals(KeyPreset.SPACE, KeyPreset.ARROWS_UD.next())
+        assertEquals(KeyPreset.VOLUME, KeyPreset.SPACE.next())
+        assertEquals(
+            HidKeyAction.Keyboard(HidScanCodes.KEY_SPACE),
+            resolvePageAction(PageDirection.NEXT, KeyPreset.SPACE)
+        )
+        assertEquals(
+            HidKeyAction.Keyboard(HidScanCodes.KEY_BACKSPACE),
+            resolvePageAction(PageDirection.PREVIOUS, KeyPreset.SPACE)
+        )
     }
 }

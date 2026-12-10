@@ -15,4 +15,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "BooxTurner"
+include ':shared'
 include ':app'
+include ':mobile'
