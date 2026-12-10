@@ -12,8 +12,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,12 +26,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +55,7 @@ import com.andykrd.booxturner.media.WatchMediaCoordinator
 import com.andykrd.booxturner.model.AutoSleepTracker
 import com.andykrd.booxturner.model.MusicButtonAction
 import com.andykrd.booxturner.model.PageDirection
+import com.andykrd.booxturner.model.ScreenRotation
 import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.model.resolvePageAction
 import com.andykrd.booxturner.shared.MediaCommand
@@ -295,6 +302,12 @@ class MainActivity : ComponentActivity() {
                 onTurnPage = handleTurnPage,
                 onMediaPlayPause = { dispatchQuickMediaCommand(MediaCommand.PLAY_PAUSE) },
                 onMediaNextTrack = { dispatchQuickMediaCommand(MediaCommand.NEXT) },
+                onRotateScreen = {
+                    autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
+                    lastActivityTick++
+                    updateSettingsAndProfile { it.copy(screenRotation = it.screenRotation.next()) }
+                    if (settings.hapticEnabled) hapticHelper.vibrateTurn(PageDirection.NEXT)
+                },
                 onOpenDevices = {
                     hidManager.refreshBondedDevices()
                     currentScreen = AppScreen.DEVICES
@@ -306,72 +319,97 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        if (currentScreen == AppScreen.READER) {
-            renderReader()
-        } else {
-            val dismissState = key(currentScreen) { rememberSwipeToDismissBoxState() }
-            SwipeToDismissBox(
-                state = dismissState,
-                onDismissed = {
-                    if (currentScreen == AppScreen.DEVICES) {
-                        hidManager.stopDiscovery()
-                    }
-                    currentScreen = AppScreen.READER
-                }
-            ) { isBackground ->
-                if (isBackground) {
+        var visualRotationDegrees by remember { mutableFloatStateOf(settings.screenRotation.degrees) }
+        LaunchedEffect(settings.screenRotation) {
+            visualRotationDegrees = ScreenRotation.nextClockwiseVisualDegrees(
+                currentVisualDegrees = visualRotationDegrees,
+                target = settings.screenRotation
+            )
+        }
+        val animatedRotation by animateFloatAsState(
+            targetValue = visualRotationDegrees,
+            animationSpec = tween(durationMillis = 220),
+            label = "screenRotation"
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { rotationZ = animatedRotation }
+            ) {
+                if (currentScreen == AppScreen.READER) {
                     renderReader()
                 } else {
-                    when (currentScreen) {
-                        AppScreen.SETTINGS -> SettingsScreen(
-                            settings = settings,
-                            isConnected = hidState.connectionState is ConnectionState.Connected,
-                            activeDeviceName = (hidState.connectionState as? ConnectionState.Connected)?.name,
-                            onUpdateSettings = updateSettingsAndProfile,
-                            onTestTurn = { handleTurnPage(it) },
-                            onOpenDevices = {
-                                hidManager.refreshBondedDevices()
-                                currentScreen = AppScreen.DEVICES
-                            },
-                            onOpenMedia = {
-                                mediaCoordinator.refresh()
-                                currentScreen = AppScreen.MEDIA
-                            },
-                            onBack = { currentScreen = AppScreen.READER }
-                        )
-
-                        AppScreen.DEVICES -> DevicesScreen(
-                            hidState = hidState,
-                            onConnect = { address -> hidManager.connectByAddress(address) },
-                            onDisconnect = { hidManager.disconnect() },
-                            onPair = { address -> hidManager.pairDevice(address) },
-                            onMakeDiscoverable = { requestDiscoverable() },
-                            onToggleScan = {
-                                if (hidState.isDiscovering) {
-                                    hidManager.stopDiscovery()
-                                } else {
-                                    hidManager.startDiscovery()
-                                }
-                            },
-                            onBack = {
+                    val dismissState = key(currentScreen) { rememberSwipeToDismissBoxState() }
+                    SwipeToDismissBox(
+                        state = dismissState,
+                        onDismissed = {
+                            if (currentScreen == AppScreen.DEVICES) {
                                 hidManager.stopDiscovery()
-                                currentScreen = AppScreen.READER
                             }
-                        )
+                            currentScreen = AppScreen.READER
+                        }
+                    ) { isBackground ->
+                        if (isBackground) {
+                            renderReader()
+                        } else {
+                            when (currentScreen) {
+                                AppScreen.SETTINGS -> SettingsScreen(
+                                    settings = settings,
+                                    isConnected = hidState.connectionState is ConnectionState.Connected,
+                                    activeDeviceName = (hidState.connectionState as? ConnectionState.Connected)?.name,
+                                    onUpdateSettings = updateSettingsAndProfile,
+                                    onTestTurn = { handleTurnPage(it) },
+                                    onOpenDevices = {
+                                        hidManager.refreshBondedDevices()
+                                        currentScreen = AppScreen.DEVICES
+                                    },
+                                    onOpenMedia = {
+                                        mediaCoordinator.refresh()
+                                        currentScreen = AppScreen.MEDIA
+                                    },
+                                    onBack = { currentScreen = AppScreen.READER }
+                                )
 
-                        AppScreen.MEDIA -> MediaScreen(
-                            playbackState = playbackState,
-                            albumArtBytes = albumArtBytes,
-                            isPhoneReachable = isPhoneReachable,
-                            onOpenNativeSpotify = { launchNativeSpotify() },
-                            onCommand = { cmd ->
-                                autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
-                                mediaCoordinator.sendCommand(cmd)
-                            },
-                            onBack = { currentScreen = AppScreen.READER }
-                        )
+                                AppScreen.DEVICES -> DevicesScreen(
+                                    hidState = hidState,
+                                    onConnect = { address -> hidManager.connectByAddress(address) },
+                                    onDisconnect = { hidManager.disconnect() },
+                                    onPair = { address -> hidManager.pairDevice(address) },
+                                    onMakeDiscoverable = { requestDiscoverable() },
+                                    onToggleScan = {
+                                        if (hidState.isDiscovering) {
+                                            hidManager.stopDiscovery()
+                                        } else {
+                                            hidManager.startDiscovery()
+                                        }
+                                    },
+                                    onBack = {
+                                        hidManager.stopDiscovery()
+                                        currentScreen = AppScreen.READER
+                                    }
+                                )
 
-                        AppScreen.READER -> renderReader()
+                                AppScreen.MEDIA -> MediaScreen(
+                                    playbackState = playbackState,
+                                    albumArtBytes = albumArtBytes,
+                                    isPhoneReachable = isPhoneReachable,
+                                    onOpenNativeSpotify = { launchNativeSpotify() },
+                                    onCommand = { cmd ->
+                                        autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
+                                        mediaCoordinator.sendCommand(cmd)
+                                    },
+                                    onBack = { currentScreen = AppScreen.READER }
+                                )
+
+                                AppScreen.READER -> renderReader()
+                            }
+                        }
                     }
                 }
             }

@@ -30,6 +30,24 @@ enum class MusicButtonAction(val label: String) {
     fun next(): MusicButtonAction = entries[(ordinal + 1) % entries.size]
 }
 
+enum class ScreenRotation(val degrees: Float, val label: String, val shortLabel: String) {
+    DEG_0(0f, "0° (Normal)", "0°"),
+    DEG_90(90f, "90° (Right)", "90°"),
+    DEG_180(180f, "180° (Flipped)", "180°"),
+    DEG_270(270f, "270° (Left)", "270°");
+
+    fun next(): ScreenRotation = entries[(ordinal + 1) % entries.size]
+
+    companion object {
+        /** Computes the next monotonic clockwise angle so 270° -> 0° animates +90° instead of -270°. */
+        fun nextClockwiseVisualDegrees(currentVisualDegrees: Float, target: ScreenRotation): Float {
+            val currentMod = ((currentVisualDegrees % 360f) + 360f) % 360f
+            val delta = ((target.degrees - currentMod) + 360f) % 360f
+            return currentVisualDegrees + delta
+        }
+    }
+}
+
 enum class PageDirection {
     NEXT,
     PREVIOUS
@@ -66,6 +84,7 @@ data class TurnerSettings(
     val dimScreen: Boolean = false,
     val albumArtOnReader: Boolean = true,
     val autoHideHud: Boolean = true,
+    val screenRotation: ScreenRotation = ScreenRotation.DEG_0,
     val musicButtonAction: MusicButtonAction = MusicButtonAction.PHONE_PLAYER,
     val lastDeviceAddress: String? = null,
     val lastDeviceName: String? = null

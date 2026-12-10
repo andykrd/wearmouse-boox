@@ -64,6 +64,7 @@ import com.andykrd.booxturner.model.GestureClassifier
 import com.andykrd.booxturner.model.KeyPreset
 import com.andykrd.booxturner.model.PageDirection
 import com.andykrd.booxturner.model.RotaryStepAccumulator
+import com.andykrd.booxturner.model.ScreenRotation
 import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.shared.TapZoneLayout
 import kotlinx.coroutines.delay
@@ -78,6 +79,7 @@ fun ReaderScreen(
     onTurnPage: (PageDirection) -> Boolean,
     onMediaPlayPause: () -> Unit,
     onMediaNextTrack: () -> Unit,
+    onRotateScreen: () -> Unit = {},
     onOpenDevices: () -> Unit,
     onOpenMedia: () -> Unit,
     onOpenSettings: () -> Unit
@@ -88,6 +90,17 @@ fun ReaderScreen(
 
     var hudVisible by remember { mutableStateOf(true) }
     var hudActivityTick by remember { mutableLongStateOf(0L) }
+    var prevRotation by remember { mutableStateOf(settings.screenRotation) }
+    var rotationBadgeVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(settings.screenRotation) {
+        if (settings.screenRotation != prevRotation) {
+            prevRotation = settings.screenRotation
+            rotationBadgeVisible = true
+            delay(850L)
+            rotationBadgeVisible = false
+        }
+    }
 
     LaunchedEffect(lastTurnCounter) {
         if (lastTurnCounter > 0L) {
@@ -561,15 +574,41 @@ fun ReaderScreen(
                 }
             }
 
-            // Bottom Arc: Quick [Play/Pause] + [Next Track ⏭]
+            // Bottom Arc: Quick [Rotate ↻] + [Play/Pause] + [Next Track ⏭]
+            val isCustomRotation = settings.screenRotation != ScreenRotation.DEG_0
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp)
+                    .padding(bottom = 13.dp)
                     .alpha(hudAlpha),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .padding(bottom = 5.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF11151E))
+                        .border(
+                            width = 1.dp,
+                            color = if (isCustomRotation) Color(0xFF38BDF8).copy(alpha = 0.7f) else Color(0xFF1F2937),
+                            shape = CircleShape
+                        )
+                        .clickable(enabled = hudInteractive) {
+                            hudActivityTick++
+                            onRotateScreen()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_rotate_right),
+                        contentDescription = "Rotate screen",
+                        tint = if (isCustomRotation) Color(0xFF38BDF8) else Color(0xFF94A3B8),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
                 Box(
                     modifier = Modifier
                         .size(34.dp)
@@ -596,7 +635,8 @@ fun ReaderScreen(
 
                 Box(
                     modifier = Modifier
-                        .width(56.dp)
+                        .padding(bottom = 4.dp)
+                        .width(48.dp)
                         .height(34.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color(0xFF11151E))
@@ -614,6 +654,32 @@ fun ReaderScreen(
                         modifier = Modifier.size(19.dp)
                     )
                 }
+            }
+        }
+
+        if (rotationBadgeVisible) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xE60B1120))
+                    .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.7f), RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_rotate_right),
+                    contentDescription = null,
+                    tint = Color(0xFF38BDF8),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = settings.screenRotation.shortLabel,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.andykrd.booxturner.model.ControlMode
 import com.andykrd.booxturner.model.KeyPreset
 import com.andykrd.booxturner.model.MusicButtonAction
+import com.andykrd.booxturner.model.ScreenRotation
 import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.shared.AutoSleepTimeout
 import com.andykrd.booxturner.shared.MediaSource
@@ -25,6 +26,7 @@ class TurnerPreferences(context: Context) {
         val presetName = prefs.getString(KEY_KEY_PRESET, KeyPreset.VOLUME.name)
         val tapLayoutName = prefs.getString(KEY_TAP_LAYOUT, TapZoneLayout.LEFT_RIGHT.name)
         val sleepName = prefs.getString(KEY_AUTO_SLEEP, AutoSleepTimeout.MIN_15.name)
+        val rotationName = prefs.getString(KEY_SCREEN_ROTATION, ScreenRotation.DEG_0.name)
         val musicActionName = prefs.getString(KEY_MUSIC_ACTION, MusicButtonAction.PHONE_PLAYER.name)
         return TurnerSettings(
             controlMode = ControlMode.entries.firstOrNull { it.name == modeName } ?: ControlMode.SWIPES,
@@ -38,6 +40,7 @@ class TurnerPreferences(context: Context) {
             dimScreen = prefs.getBoolean(KEY_DIM_SCREEN, false),
             albumArtOnReader = prefs.getBoolean(KEY_ALBUM_ART_READER, true),
             autoHideHud = prefs.getBoolean(KEY_AUTO_HIDE_HUD, true),
+            screenRotation = ScreenRotation.entries.firstOrNull { it.name == rotationName } ?: ScreenRotation.DEG_0,
             musicButtonAction = MusicButtonAction.entries.firstOrNull { it.name == musicActionName }
                 ?: MusicButtonAction.PHONE_PLAYER,
             lastDeviceAddress = prefs.getString(KEY_LAST_ADDRESS, null),
@@ -60,6 +63,7 @@ class TurnerPreferences(context: Context) {
             .putBoolean(KEY_DIM_SCREEN, updated.dimScreen)
             .putBoolean(KEY_ALBUM_ART_READER, updated.albumArtOnReader)
             .putBoolean(KEY_AUTO_HIDE_HUD, updated.autoHideHud)
+            .putString(KEY_SCREEN_ROTATION, updated.screenRotation.name)
             .putString(KEY_MUSIC_ACTION, updated.musicButtonAction.name)
             .putString(KEY_LAST_ADDRESS, updated.lastDeviceAddress)
             .putString(KEY_LAST_NAME, updated.lastDeviceName)
@@ -79,6 +83,7 @@ class TurnerPreferences(context: Context) {
         private const val KEY_DIM_SCREEN = "dim_screen"
         private const val KEY_ALBUM_ART_READER = "album_art_reader"
         private const val KEY_AUTO_HIDE_HUD = "auto_hide_hud"
+        private const val KEY_SCREEN_ROTATION = "screen_rotation"
         private const val KEY_MUSIC_ACTION = "music_button_action"
         private const val KEY_LAST_ADDRESS = "last_device_address"
         private const val KEY_LAST_NAME = "last_device_name"

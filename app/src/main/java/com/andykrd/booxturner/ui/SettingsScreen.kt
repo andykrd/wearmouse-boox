@@ -89,6 +89,19 @@ fun SettingsScreen(
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
+                        onUpdateSettings { it.copy(screenRotation = it.screenRotation.next()) }
+                    },
+                    label = { Text("Screen rotation", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = { Text(settings.screenRotation.label, color = Color(0xFF38BDF8)) },
+                    icon = { Icon(painterResource(R.drawable.ic_rotate_right), contentDescription = null) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
+                )
+            }
+
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
                         onUpdateSettings { it.copy(tapZoneLayout = it.tapZoneLayout.next()) }
                     },
                     label = { Text("Tap zones", fontWeight = FontWeight.Medium) },
