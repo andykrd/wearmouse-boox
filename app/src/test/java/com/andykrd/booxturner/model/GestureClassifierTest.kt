@@ -48,4 +48,16 @@ class GestureClassifierTest {
         assertNull(acc.onScroll(-30f, nowMs = 1620L))
         assertEquals(PageDirection.PREVIOUS, acc.onScroll(-20f, nowMs = 1640L))
     }
+
+    @Test
+    fun zenModeSeparatesHorizontalPageTurnsFromVerticalHudSwipes() {
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifyHorizontalSwipe(-80f, 15f, 60f))
+        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifyHorizontalSwipe(80f, -15f, 60f))
+        assertNull(GestureClassifier.classifyHorizontalSwipe(10f, -90f, 60f))
+
+        org.junit.Assert.assertTrue(GestureClassifier.isRevealHudSwipe(10f, -80f, 60f))
+        org.junit.Assert.assertFalse(GestureClassifier.isRevealHudSwipe(-80f, -20f, 60f))
+        org.junit.Assert.assertTrue(GestureClassifier.isHideHudSwipe(-5f, 80f, 60f))
+        org.junit.Assert.assertFalse(GestureClassifier.isHideHudSwipe(80f, 10f, 60f))
+    }
 }

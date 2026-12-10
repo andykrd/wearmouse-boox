@@ -217,6 +217,23 @@ fun SettingsScreen(
             item {
                 ToggleChip(
                     modifier = Modifier.fillMaxWidth(),
+                    checked = settings.autoHideHud,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(autoHideHud = checked) }
+                    },
+                    label = { Text("Auto-hide UI") },
+                    secondaryLabel = { Text("Swipe up to reveal") },
+                    toggleControl = { Switch(checked = settings.autoHideHud) },
+                    colors = ToggleChipDefaults.toggleChipColors(
+                        uncheckedStartBackgroundColor = Color(0xFF111827),
+                        uncheckedEndBackgroundColor = Color(0xFF111827)
+                    )
+                )
+            }
+
+            item {
+                ToggleChip(
+                    modifier = Modifier.fillMaxWidth(),
                     checked = settings.albumArtOnReader,
                     onCheckedChange = { checked ->
                         onUpdateSettings { it.copy(albumArtOnReader = checked) }

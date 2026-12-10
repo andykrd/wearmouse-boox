@@ -275,10 +275,13 @@ class MainActivity : ComponentActivity() {
         val dispatchQuickMediaCommand: (MediaCommand) -> Unit = { cmd ->
             autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
             lastActivityTick++
-            if (settings.musicButtonAction == MusicButtonAction.OPEN_SPOTIFY) {
-                mediaCoordinator.sendLocalWatchCommand(cmd)
-            } else {
+            val usePhoneCompanion = isPhoneReachable &&
+                (settings.musicButtonAction == MusicButtonAction.PHONE_PLAYER ||
+                    (playbackState.isAvailable && playbackState.title.isNotBlank()))
+            if (usePhoneCompanion) {
                 mediaCoordinator.sendCommand(cmd)
+            } else {
+                mediaCoordinator.sendLocalWatchCommand(cmd)
             }
             if (settings.hapticEnabled) hapticHelper.vibrateTurn(PageDirection.NEXT)
         }

@@ -65,6 +65,7 @@ data class TurnerSettings(
     val autoSleepTimeout: AutoSleepTimeout = AutoSleepTimeout.MIN_15,
     val dimScreen: Boolean = false,
     val albumArtOnReader: Boolean = true,
+    val autoHideHud: Boolean = true,
     val musicButtonAction: MusicButtonAction = MusicButtonAction.PHONE_PLAYER,
     val lastDeviceAddress: String? = null,
     val lastDeviceName: String? = null
@@ -132,6 +133,22 @@ object GestureClassifier {
             if (dy < 0f) PageDirection.NEXT else PageDirection.PREVIOUS
         }
     }
+
+    /** Horizontal-only page turn classifier used when vertical swipes control Zen HUD visibility. */
+    fun classifyHorizontalSwipe(dx: Float, dy: Float, thresholdPx: Float): PageDirection? {
+        val absX = abs(dx)
+        val absY = abs(dy)
+        if (absX < thresholdPx || absX < absY) return null
+        return if (dx < 0f) PageDirection.NEXT else PageDirection.PREVIOUS
+    }
+
+    /** Upward vertical swipe reveals the auto-hidden Zen HUD controls. */
+    fun isRevealHudSwipe(dx: Float, dy: Float, thresholdPx: Float): Boolean =
+        dy <= -thresholdPx && abs(dy) > abs(dx)
+
+    /** Downward vertical swipe dismisses the Zen HUD controls immediately. */
+    fun isHideHudSwipe(dx: Float, dy: Float, thresholdPx: Float): Boolean =
+        dy >= thresholdPx && abs(dy) > abs(dx)
 
     /**
      * Asymmetric tap zone layout for one-finger blind reading:

@@ -2,6 +2,7 @@ package com.andykrd.booxturner.ui
 
 import android.graphics.BitmapFactory
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -33,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -84,6 +86,9 @@ fun ReaderScreen(
     var lastTurnCounter by remember { mutableLongStateOf(0L) }
     var flashActive by remember { mutableStateOf(false) }
 
+    var hudVisible by remember { mutableStateOf(true) }
+    var hudActivityTick by remember { mutableLongStateOf(0L) }
+
     LaunchedEffect(lastTurnCounter) {
         if (lastTurnCounter > 0L) {
             flashActive = true
@@ -91,6 +96,25 @@ fun ReaderScreen(
             flashActive = false
         }
     }
+
+    // Auto-hide HUD after 6s of inactivity when Zen auto-hide is enabled and device is connected
+    LaunchedEffect(settings.autoHideHud, hudVisible, hudActivityTick, connectionState) {
+        if (!settings.autoHideHud || connectionState !is ConnectionState.Connected) {
+            hudVisible = true
+            return@LaunchedEffect
+        }
+        if (hudVisible) {
+            delay(6_000L)
+            hudVisible = false
+        }
+    }
+
+    val hudAlpha by animateFloatAsState(
+        targetValue = if (hudVisible || !settings.autoHideHud) 1f else 0f,
+        animationSpec = tween(durationMillis = 280),
+        label = "hudFade"
+    )
+    val hudInteractive = hudVisible || !settings.autoHideHud
 
     val swipeThresholdPx = with(LocalDensity.current) { 38.dp.toPx() }
     val tapSlopPx = with(LocalDensity.current) { 18.dp.toPx() }
@@ -175,7 +199,8 @@ fun ReaderScreen(
                     settings.controlMode,
                     settings.keyPreset,
                     settings.invertDirection,
-                    settings.tapZoneLayout
+                    settings.tapZoneLayout,
+                    settings.autoHideHud
                 ) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -196,16 +221,31 @@ fun ReaderScreen(
                                 maxDragDist = dist
                             }
 
-                            if (swipesEnabled && !swipeFired) {
-                                val swipeDir = GestureClassifier.classifySwipe(dx, dy, swipeThresholdPx)
-                                if (swipeDir != null) {
+                            if (!swipeFired) {
+                                if (settings.autoHideHud && GestureClassifier.isRevealHudSwipe(dx, dy, swipeThresholdPx)) {
                                     swipeFired = true
                                     change.consume()
-                                    lastDirection = swipeDir
-                                    lastTurnCounter++
-                                    onTurnPage(swipeDir)
+                                    hudVisible = true
+                                    hudActivityTick++
+                                } else if (settings.autoHideHud && hudVisible && GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx)) {
+                                    swipeFired = true
+                                    change.consume()
+                                    hudVisible = false
+                                } else if (swipesEnabled) {
+                                    val swipeDir = if (settings.autoHideHud) {
+                                        GestureClassifier.classifyHorizontalSwipe(dx, dy, swipeThresholdPx)
+                                    } else {
+                                        GestureClassifier.classifySwipe(dx, dy, swipeThresholdPx)
+                                    }
+                                    if (swipeDir != null) {
+                                        swipeFired = true
+                                        change.consume()
+                                        lastDirection = swipeDir
+                                        lastTurnCounter++
+                                        onTurnPage(swipeDir)
+                                    }
                                 }
-                            } else if (swipeFired) {
+                            } else {
                                 change.consume()
                             }
 
@@ -413,125 +453,167 @@ fun ReaderScreen(
             ConnectionState.Disconnected -> Color(0xFF64748B) to "Connect"
         }
 
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 13.dp, start = 18.dp, end = 18.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
+        // Minimal Zen indicators when HUD is auto-hidden (subtle top dot + bottom swipe-up handle)
+        if (hudAlpha < 0.35f) {
             Box(
                 modifier = Modifier
-                    .padding(top = 7.dp)
-                    .size(32.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
+                    .alpha(1f - hudAlpha)
+                    .size(6.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF11151E))
-                    .border(1.dp, Color(0xFF1F2937), CircleShape)
-                    .clickable(onClick = onOpenSettings),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_settings),
-                    contentDescription = "Settings",
-                    tint = Color(0xFF94A3B8),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+                    .background(dotColor.copy(alpha = 0.7f))
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 11.dp)
+                    .alpha(1f - hudAlpha)
+                    .width(28.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF64748B).copy(alpha = 0.55f))
+            )
+        }
 
+        if (hudAlpha > 0.01f) {
             Row(
                 modifier = Modifier
-                    .widthIn(max = 88.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF11151E))
-                    .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(50))
-                    .clickable(onClick = onOpenDevices)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .align(Alignment.TopCenter)
+                    .padding(top = 13.dp, start = 18.dp, end = 18.dp)
+                    .alpha(hudAlpha),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .padding(top = 7.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
-                        .background(dotColor)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = statusText,
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .padding(top = 7.dp)
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF11151E))
-                    .border(
-                        width = 1.dp,
-                        color = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF1F2937),
-                        shape = CircleShape
+                        .background(Color(0xFF11151E))
+                        .border(1.dp, Color(0xFF1F2937), CircleShape)
+                        .clickable(enabled = hudInteractive) {
+                            hudActivityTick++
+                            onOpenSettings()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_settings),
+                        contentDescription = "Settings",
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(16.dp)
                     )
-                    .clickable(onClick = onOpenMedia),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_music_note),
-                    contentDescription = "Media",
-                    tint = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF94A3B8),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
+                }
 
-        // Bottom Arc: Quick [Play/Pause] + [Next Track ⏭]
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF11151E))
-                    .border(
-                        width = 1.dp,
-                        color = if (isMediaPlaying) Color(0xFF1DB954).copy(alpha = 0.6f) else Color(0xFF1F2937),
-                        shape = CircleShape
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = 88.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF11151E))
+                        .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(50))
+                        .clickable(enabled = hudInteractive) {
+                            hudActivityTick++
+                            onOpenDevices()
+                        }
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
                     )
-                    .clickable(onClick = onMediaPlayPause),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(if (isMediaPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                    contentDescription = if (isMediaPlaying) "Pause" else "Play",
-                    tint = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF94A3B8),
-                    modifier = Modifier.size(16.dp)
-                )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = statusText,
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .padding(top = 7.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF11151E))
+                        .border(
+                            width = 1.dp,
+                            color = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF1F2937),
+                            shape = CircleShape
+                        )
+                        .clickable(enabled = hudInteractive) {
+                            hudActivityTick++
+                            onOpenMedia()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_music_note),
+                        contentDescription = "Media",
+                        tint = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF94A3B8),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
 
-            Box(
+            // Bottom Arc: Quick [Play/Pause] + [Next Track ⏭]
+            Row(
                 modifier = Modifier
-                    .width(56.dp)
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF11151E))
-                    .border(1.dp, Color(0xFF283548), RoundedCornerShape(50))
-                    .clickable(onClick = onMediaNextTrack),
-                contentAlignment = Alignment.Center
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp)
+                    .alpha(hudAlpha),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_skip_next),
-                    contentDescription = "Next track",
-                    tint = Color(0xFF38BDF8),
-                    modifier = Modifier.size(19.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF11151E))
+                        .border(
+                            width = 1.dp,
+                            color = if (isMediaPlaying) Color(0xFF1DB954).copy(alpha = 0.6f) else Color(0xFF1F2937),
+                            shape = CircleShape
+                        )
+                        .clickable(enabled = hudInteractive) {
+                            hudActivityTick++
+                            onMediaPlayPause()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(if (isMediaPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                        contentDescription = if (isMediaPlaying) "Pause" else "Play",
+                        tint = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF94A3B8),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF11151E))
+                        .border(1.dp, Color(0xFF283548), RoundedCornerShape(50))
+                        .clickable(enabled = hudInteractive) {
+                            hudActivityTick++
+                            onMediaNextTrack()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_skip_next),
+                        contentDescription = "Next track",
+                        tint = Color(0xFF38BDF8),
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
         }
     }
