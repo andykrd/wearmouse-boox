@@ -32,14 +32,12 @@ enum class MusicButtonAction(val label: String) {
 
 enum class ScreenRotation(val degrees: Float, val label: String, val shortLabel: String) {
     DEG_0(0f, "0° (Normal)", "0°"),
-    DEG_90(90f, "90° (Right)", "90°"),
-    DEG_180(180f, "180° (Flipped)", "180°"),
-    DEG_270(270f, "270° (Left)", "270°");
+    DEG_180(180f, "180° (Flipped)", "180°");
 
     fun next(): ScreenRotation = entries[(ordinal + 1) % entries.size]
 
     companion object {
-        /** Computes the next monotonic clockwise angle so 270° -> 0° animates +90° instead of -270°. */
+        /** Computes the next monotonic clockwise angle so 180° -> 0° animates +180° cleanly. */
         fun nextClockwiseVisualDegrees(currentVisualDegrees: Float, target: ScreenRotation): Float {
             val currentMod = ((currentVisualDegrees % 360f) + 360f) % 360f
             val delta = ((target.degrees - currentMod) + 360f) % 360f
