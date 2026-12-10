@@ -151,7 +151,7 @@ fun ReaderScreen(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(22.dp)
+                    .blur(6.dp)
             )
             Box(
                 modifier = Modifier
@@ -159,9 +159,9 @@ fun ReaderScreen(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                Color.Black.copy(alpha = 0.64f),
-                                Color.Black.copy(alpha = 0.84f),
-                                Color.Black.copy(alpha = 0.95f)
+                                Color.Black.copy(alpha = 0.50f),
+                                Color.Black.copy(alpha = 0.62f),
+                                Color.Black.copy(alpha = 0.76f)
                             )
                         )
                     )

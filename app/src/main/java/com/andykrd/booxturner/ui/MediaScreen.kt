@@ -98,7 +98,7 @@ fun MediaScreen(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(18.dp)
+                    .blur(5.dp)
             )
             Box(
                 modifier = Modifier
@@ -106,9 +106,9 @@ fun MediaScreen(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                Color.Black.copy(alpha = 0.48f),
-                                Color.Black.copy(alpha = 0.74f),
-                                Color.Black.copy(alpha = 0.90f)
+                                Color.Black.copy(alpha = 0.42f),
+                                Color.Black.copy(alpha = 0.56f),
+                                Color.Black.copy(alpha = 0.72f)
                             )
                         )
                     )
@@ -120,56 +120,31 @@ fun MediaScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // Top row: Back to Reader + quick jump to native Watch Spotify
+            // Top center: quick jump to native Watch Spotify (swipe right to go back to Reader)
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(top = 4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xB8111827))
+                    .border(1.dp, Color(0xFF1DB954).copy(alpha = 0.65f), RoundedCornerShape(50))
+                    .clickable(onClick = onOpenNativeSpotify)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xCC111827))
-                        .border(1.dp, Color(0xFF283548), RoundedCornerShape(50))
-                        .clickable(onClick = onBack)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_back),
-                        contentDescription = "Back",
-                        tint = Color(0xFFCBD5E1),
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Read", color = Color(0xFFCBD5E1), fontSize = 11.sp)
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xCC111827))
-                        .border(1.dp, Color(0xFF1DB954).copy(alpha = 0.55f), RoundedCornerShape(50))
-                        .clickable(onClick = onOpenNativeSpotify)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (isPhoneReachable) Color(0xFF22C55E) else Color(0xFF64748B))
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = "Spotify ↗",
-                        color = Color(0xFF1DB954),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (isPhoneReachable) Color(0xFF22C55E) else Color(0xFF64748B))
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Spotify ↗",
+                    color = Color(0xFF1DB954),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
 
             // Center: Track info + transport controls

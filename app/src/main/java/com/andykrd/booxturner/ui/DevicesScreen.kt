@@ -61,17 +61,14 @@ fun DevicesScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item {
-                CompactChip(
-                    onClick = onBack,
-                    label = { Text("Reader", fontSize = 12.sp) },
-                    icon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_back),
-                            contentDescription = "Back"
-                        )
-                    },
-                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF1E293B))
-                )
+                ListHeader {
+                    Text(
+                        text = "Bluetooth",
+                        color = Color(0xFF38BDF8),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
 
             if (!hidState.isBluetoothEnabled) {

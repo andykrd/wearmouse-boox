@@ -365,14 +365,14 @@ object MediaBridgeRepository {
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
             ?: return null
         return runCatching {
-            val size = 128
+            val size = 320
             val scaled = if (rawBitmap.width > size || rawBitmap.height > size) {
                 Bitmap.createScaledBitmap(rawBitmap, size, size, true)
             } else {
                 rawBitmap
             }
             val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 72, out)
+            scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
             if (scaled !== rawBitmap) scaled.recycle()
             out.toByteArray()
         }.getOrNull()

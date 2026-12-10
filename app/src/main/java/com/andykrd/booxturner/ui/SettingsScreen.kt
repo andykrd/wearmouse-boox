@@ -20,6 +20,7 @@ import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.CompactChip
 import androidx.wear.compose.material.Icon
+import androidx.wear.compose.material.ListHeader
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
@@ -61,27 +62,11 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item {
-                CompactChip(
-                    onClick = onBack,
-                    label = { Text("Reader", fontSize = 12.sp) },
-                    icon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_back),
-                            contentDescription = "Back"
-                        )
-                    },
-                    colors = ChipDefaults.secondaryChipColors(
-                        backgroundColor = Color(0xFF1E293B)
-                    )
-                )
-            }
-
-            if (!activeDeviceName.isNullOrBlank()) {
-                item {
+                ListHeader {
                     Text(
-                        text = "Profile: $activeDeviceName",
+                        text = if (!activeDeviceName.isNullOrBlank()) "Profile · $activeDeviceName" else "Settings",
                         color = Color(0xFF38BDF8),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }

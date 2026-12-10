@@ -272,6 +272,17 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val dispatchQuickMediaCommand: (MediaCommand) -> Unit = { cmd ->
+            autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
+            lastActivityTick++
+            if (settings.musicButtonAction == MusicButtonAction.OPEN_SPOTIFY) {
+                mediaCoordinator.sendLocalWatchCommand(cmd)
+            } else {
+                mediaCoordinator.sendCommand(cmd)
+            }
+            if (settings.hapticEnabled) hapticHelper.vibrateTurn(PageDirection.NEXT)
+        }
+
         val renderReader: @Composable () -> Unit = {
             ReaderScreen(
                 connectionState = hidState.connectionState,
@@ -279,18 +290,8 @@ class MainActivity : ComponentActivity() {
                 isMediaPlaying = playbackState.isPlaying,
                 albumArtBytes = albumArtBytes,
                 onTurnPage = handleTurnPage,
-                onMediaPlayPause = {
-                    autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
-                    lastActivityTick++
-                    mediaCoordinator.sendCommand(MediaCommand.PLAY_PAUSE)
-                    if (settings.hapticEnabled) hapticHelper.vibrateTurn(PageDirection.NEXT)
-                },
-                onMediaNextTrack = {
-                    autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
-                    lastActivityTick++
-                    mediaCoordinator.sendCommand(MediaCommand.NEXT)
-                    if (settings.hapticEnabled) hapticHelper.vibrateTurn(PageDirection.NEXT)
-                },
+                onMediaPlayPause = { dispatchQuickMediaCommand(MediaCommand.PLAY_PAUSE) },
+                onMediaNextTrack = { dispatchQuickMediaCommand(MediaCommand.NEXT) },
                 onOpenDevices = {
                     hidManager.refreshBondedDevices()
                     currentScreen = AppScreen.DEVICES
