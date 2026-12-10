@@ -30,6 +30,7 @@ import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.material.ToggleChipDefaults
 import androidx.wear.tooling.preview.devices.WearDevices
 import com.andykrd.booxturner.R
+import com.andykrd.booxturner.model.BackButtonMode
 import com.andykrd.booxturner.model.ControlMode
 import com.andykrd.booxturner.model.KeyPreset
 import com.andykrd.booxturner.model.PageDirection
@@ -78,7 +79,15 @@ fun SettingsScreen(
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        onUpdateSettings { it.copy(controlMode = it.controlMode.next()) }
+                        onUpdateSettings { current ->
+                            val nextMode = current.controlMode.next()
+                            val nextBack = if (nextMode == ControlMode.BUTTONS_ONLY && current.backButtonMode == BackButtonMode.OFF) {
+                                BackButtonMode.SINGLE_NEXT_DOUBLE_PREV
+                            } else {
+                                current.backButtonMode
+                            }
+                            current.copy(controlMode = nextMode, backButtonMode = nextBack)
+                        }
                     },
                     label = { Text("Control mode", fontWeight = FontWeight.Medium) },
                     secondaryLabel = { Text(settings.controlMode.label, color = Color(0xFF38BDF8)) },
@@ -183,19 +192,24 @@ fun SettingsScreen(
             }
 
             item {
-                ToggleChip(
+                Chip(
                     modifier = Modifier.fillMaxWidth(),
-                    checked = settings.backButtonTurnsPage,
-                    onCheckedChange = { checked ->
-                        onUpdateSettings { it.copy(backButtonTurnsPage = checked) }
+                    onClick = {
+                        onUpdateSettings { it.copy(backButtonMode = it.backButtonMode.next()) }
                     },
-                    label = { Text("Back button") },
-                    secondaryLabel = { Text("Next page (set Back=Prev)") },
-                    toggleControl = { Switch(checked = settings.backButtonTurnsPage) },
-                    colors = ToggleChipDefaults.toggleChipColors(
-                        uncheckedStartBackgroundColor = Color(0xFF111827),
-                        uncheckedEndBackgroundColor = Color(0xFF111827)
-                    )
+                    label = { Text("Back button", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = {
+                        Text(
+                            text = settings.backButtonMode.label,
+                            color = if (settings.backButtonMode == BackButtonMode.OFF) {
+                                Color(0xFF94A3B8)
+                            } else {
+                                Color(0xFF38BDF8)
+                            }
+                        )
+                    },
+                    icon = { Icon(painterResource(R.drawable.ic_keyboard), contentDescription = null) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
                 )
             }
 

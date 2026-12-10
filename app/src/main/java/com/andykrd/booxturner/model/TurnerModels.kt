@@ -8,9 +8,18 @@ import kotlin.math.abs
 enum class ControlMode(val label: String, val shortLabel: String) {
     SWIPES("Swipes only", "Swipes"),
     TAPS("Taps only", "Taps"),
-    BOTH("Swipes + Taps", "Both");
+    BOTH("Swipes + Taps", "Both"),
+    BUTTONS_ONLY("Buttons only (Locked)", "Btns");
 
     fun next(): ControlMode = entries[(ordinal + 1) % entries.size]
+}
+
+enum class BackButtonMode(val label: String) {
+    OFF("Off (System Back)"),
+    NEXT_ONLY("Next only (instant)"),
+    SINGLE_NEXT_DOUBLE_PREV("1× Next · 2× Prev");
+
+    fun next(): BackButtonMode = entries[(ordinal + 1) % entries.size]
 }
 
 enum class KeyPreset(val label: String, val shortLabel: String) {
@@ -77,7 +86,7 @@ data class TurnerSettings(
     val dimScreen: Boolean = false,
     val readerBackground: ReaderBackground = ReaderBackground.ALBUM_ART,
     val autoHideHud: Boolean = true,
-    val backButtonTurnsPage: Boolean = false,
+    val backButtonMode: BackButtonMode = BackButtonMode.OFF,
     val musicButtonAction: MusicButtonAction = MusicButtonAction.PHONE_PLAYER,
     val lastDeviceAddress: String? = null,
     val lastDeviceName: String? = null

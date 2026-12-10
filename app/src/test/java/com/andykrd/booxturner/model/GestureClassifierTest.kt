@@ -101,4 +101,16 @@ class GestureClassifierTest {
             GestureClassifier.isHudOverlayLockingPageTurns(autoHideHud = false, hudVisible = false)
         )
     }
+
+    @Test
+    fun controlModeAndBackButtonModeCycleCleanly() {
+        assertEquals(ControlMode.TAPS, ControlMode.SWIPES.next())
+        assertEquals(ControlMode.BOTH, ControlMode.TAPS.next())
+        assertEquals(ControlMode.BUTTONS_ONLY, ControlMode.BOTH.next())
+        assertEquals(ControlMode.SWIPES, ControlMode.BUTTONS_ONLY.next())
+
+        assertEquals(BackButtonMode.NEXT_ONLY, BackButtonMode.OFF.next())
+        assertEquals(BackButtonMode.SINGLE_NEXT_DOUBLE_PREV, BackButtonMode.NEXT_ONLY.next())
+        assertEquals(BackButtonMode.OFF, BackButtonMode.SINGLE_NEXT_DOUBLE_PREV.next())
+    }
 }

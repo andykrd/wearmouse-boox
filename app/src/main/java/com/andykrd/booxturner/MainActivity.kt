@@ -26,6 +26,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +50,7 @@ import com.andykrd.booxturner.data.DeviceProfileStore
 import com.andykrd.booxturner.data.TurnerPreferences
 import com.andykrd.booxturner.media.WatchMediaCoordinator
 import com.andykrd.booxturner.model.AutoSleepTracker
+import com.andykrd.booxturner.model.BackButtonMode
 import com.andykrd.booxturner.model.ControlMode
 import com.andykrd.booxturner.model.MusicButtonAction
 import com.andykrd.booxturner.model.PageDirection
@@ -61,7 +64,9 @@ import com.andykrd.booxturner.ui.HapticHelper
 import com.andykrd.booxturner.ui.MediaScreen
 import com.andykrd.booxturner.ui.ReaderScreen
 import com.andykrd.booxturner.ui.SettingsScreen
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class AppScreen {
     READER,
@@ -267,9 +272,35 @@ class MainActivity : ComponentActivity() {
             sent
         }
 
-        BackHandler(enabled = currentScreen == AppScreen.READER && settings.backButtonTurnsPage) {
-            handleTurnPage(PageDirection.NEXT)
-            externalTurnEvent = SystemClock.elapsedRealtime() to PageDirection.NEXT
+        val uiScope = rememberCoroutineScope()
+        var pendingBackNextJob by remember { mutableStateOf<Job?>(null) }
+
+        BackHandler(enabled = currentScreen == AppScreen.READER && settings.backButtonMode != BackButtonMode.OFF) {
+            when (settings.backButtonMode) {
+                BackButtonMode.OFF -> Unit
+
+                BackButtonMode.NEXT_ONLY -> {
+                    handleTurnPage(PageDirection.NEXT)
+                    externalTurnEvent = SystemClock.elapsedRealtime() to PageDirection.NEXT
+                }
+
+                BackButtonMode.SINGLE_NEXT_DOUBLE_PREV -> {
+                    val existing = pendingBackNextJob
+                    if (existing != null && existing.isActive) {
+                        existing.cancel()
+                        pendingBackNextJob = null
+                        handleTurnPage(PageDirection.PREVIOUS)
+                        externalTurnEvent = SystemClock.elapsedRealtime() to PageDirection.PREVIOUS
+                    } else {
+                        pendingBackNextJob = uiScope.launch {
+                            delay(240L)
+                            pendingBackNextJob = null
+                            handleTurnPage(PageDirection.NEXT)
+                            externalTurnEvent = SystemClock.elapsedRealtime() to PageDirection.NEXT
+                        }
+                    }
+                }
+            }
         }
 
         val openMediaAction: () -> Unit = {
@@ -309,13 +340,15 @@ class MainActivity : ComponentActivity() {
                     autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
                     lastActivityTick++
                     updateSettingsAndProfile { current ->
-                        val nextLayout = if (current.controlMode == ControlMode.SWIPES) {
+                        val fromNonTapMode = current.controlMode == ControlMode.SWIPES ||
+                            current.controlMode == ControlMode.BUTTONS_ONLY
+                        val nextLayout = if (fromNonTapMode) {
                             TapZoneLayout.ALL_NEXT
                         } else {
                             current.tapZoneLayout.nextQuickLayout()
                         }
                         current.copy(
-                            controlMode = if (current.controlMode == ControlMode.SWIPES) {
+                            controlMode = if (fromNonTapMode) {
                                 ControlMode.BOTH
                             } else {
                                 current.controlMode

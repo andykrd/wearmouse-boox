@@ -150,7 +150,7 @@ fun ReaderScreen(
 
     val swipeThresholdPx = with(LocalDensity.current) { 38.dp.toPx() }
     val tapSlopPx = with(LocalDensity.current) { 18.dp.toPx() }
-    val topEdgeGuardPx = with(LocalDensity.current) { 16.dp.toPx() }
+    val topEdgeGuardPx = with(LocalDensity.current) { 4.dp.toPx() }
     val focusRequester = remember { FocusRequester() }
     val rotaryAccumulator = remember { RotaryStepAccumulator() }
 
@@ -237,9 +237,9 @@ fun ReaderScreen(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF0E294B),
-                                    Color(0xFF07162B),
-                                    Color(0xFF02060D)
+                                    Color(0xFF174986),
+                                    Color(0xFF0A2447),
+                                    Color(0xFF030812)
                                 )
                             )
                         )
@@ -253,9 +253,9 @@ fun ReaderScreen(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF331D0C),
-                                    Color(0xFF170D05),
-                                    Color(0xFF050302)
+                                    Color(0xFF633512),
+                                    Color(0xFF2B1608),
+                                    Color(0xFF080402)
                                 )
                             )
                         )
@@ -269,9 +269,9 @@ fun ReaderScreen(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF0C2E24),
-                                    Color(0xFF061712),
-                                    Color(0xFF020706)
+                                    Color(0xFF115942),
+                                    Color(0xFF082B20),
+                                    Color(0xFF020A07)
                                 )
                             )
                         )
@@ -285,9 +285,9 @@ fun ReaderScreen(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF241545),
-                                    Color(0xFF100A22),
-                                    Color(0xFF04020A)
+                                    Color(0xFF422282),
+                                    Color(0xFF1D103D),
+                                    Color(0xFF05020D)
                                 )
                             )
                         )
@@ -631,6 +631,34 @@ fun ReaderScreen(
                             )
                         }
                     }
+                }
+            } else if (settings.controlMode == ControlMode.BUTTONS_ONLY) {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = when {
+                            flashActive && lastDirection == PageDirection.NEXT -> "NEXT"
+                            flashActive && lastDirection == PageDirection.PREVIOUS -> "PREV"
+                            else -> "TOUCH LOCKED"
+                        },
+                        color = when {
+                            flashActive && lastDirection == PageDirection.NEXT -> Color(0xFF38BDF8)
+                            flashActive && lastDirection == PageDirection.PREVIOUS -> Color(0xFFFBBF24)
+                            else -> Color(0xFF64748B)
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.2.sp
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = if (settings.rotaryEnabled) "BACK KEY · BEZEL" else "BACK KEY",
+                        color = Color(0xFF475569),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             } else {
                 Column(

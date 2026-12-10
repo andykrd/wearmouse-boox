@@ -2,6 +2,7 @@ package com.andykrd.booxturner.mobile
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -10,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
 import android.util.Log
 
 /**
@@ -59,6 +61,14 @@ class MediaBridgeListenerService : NotificationListenerService() {
 
         registerSessionsListener()
         queryAndAttachActiveSessions()
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        val pkg = sbn?.packageName ?: return
+        val controller = observedController ?: return
+        if (pkg == controller.packageName && MediaBridgeRepository.needsAlbumArt()) {
+            MediaBridgeRepository.updateFromController(applicationContext, controller)
+        }
     }
 
     override fun onListenerDisconnected() {
@@ -157,6 +167,27 @@ class MediaBridgeListenerService : NotificationListenerService() {
             } else {
                 service.mainHandler.post { service.queryAndAttachActiveSessions() }
             }
+        }
+
+        /**
+         * Reads the crisp media notification LargeIcon (album cover) directly from active
+         * notifications when a player like Spotify omits inline MediaMetadata bitmaps.
+         */
+        fun extractNotificationLargeIcon(context: Context, packageName: String): Bitmap? {
+            val service = instance ?: return null
+            return runCatching {
+                val active = service.activeNotifications ?: return null
+                for (sbn in active) {
+                    if (sbn.packageName != packageName) continue
+                    val icon = sbn.notification?.getLargeIcon() ?: continue
+                    val drawable = icon.loadDrawable(context) ?: continue
+                    val bmp = MediaBridgeRepository.drawableToBitmap(drawable)
+                    if (bmp != null && bmp.width >= 64 && bmp.height >= 64) {
+                        return bmp
+                    }
+                }
+                null
+            }.getOrNull()
         }
 
         fun isNotificationAccessEnabled(context: Context): Boolean {

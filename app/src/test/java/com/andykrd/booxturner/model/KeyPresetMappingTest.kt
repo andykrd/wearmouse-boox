@@ -65,7 +65,8 @@ class KeyPresetMappingTest {
     fun controlModeAndPresetCycleWrapCleanly() {
         assertEquals(ControlMode.TAPS, ControlMode.SWIPES.next())
         assertEquals(ControlMode.BOTH, ControlMode.TAPS.next())
-        assertEquals(ControlMode.SWIPES, ControlMode.BOTH.next())
+        assertEquals(ControlMode.BUTTONS_ONLY, ControlMode.BOTH.next())
+        assertEquals(ControlMode.SWIPES, ControlMode.BUTTONS_ONLY.next())
 
         assertEquals(KeyPreset.PAGE, KeyPreset.VOLUME.next())
         assertEquals(KeyPreset.SPACE, KeyPreset.ARROWS_UD.next())

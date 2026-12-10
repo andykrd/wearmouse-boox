@@ -2,6 +2,7 @@ package com.andykrd.booxturner.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.andykrd.booxturner.model.BackButtonMode
 import com.andykrd.booxturner.model.ControlMode
 import com.andykrd.booxturner.model.KeyPreset
 import com.andykrd.booxturner.model.MusicButtonAction
@@ -31,6 +32,11 @@ class TurnerPreferences(context: Context) {
         val resolvedBackground = backgroundName?.let { name ->
             ReaderBackground.entries.firstOrNull { it.name == name }
         } ?: if (legacyAlbumArt) ReaderBackground.ALBUM_ART else ReaderBackground.AMOLED_BLACK
+        val backModeName = prefs.getString(KEY_BACK_BUTTON_MODE, null)
+        val legacyBackEnabled = prefs.getBoolean(KEY_BACK_BUTTON_NEXT, false)
+        val resolvedBackMode = backModeName?.let { name ->
+            BackButtonMode.entries.firstOrNull { it.name == name }
+        } ?: if (legacyBackEnabled) BackButtonMode.NEXT_ONLY else BackButtonMode.OFF
         val musicActionName = prefs.getString(KEY_MUSIC_ACTION, MusicButtonAction.PHONE_PLAYER.name)
         return TurnerSettings(
             controlMode = ControlMode.entries.firstOrNull { it.name == modeName } ?: ControlMode.SWIPES,
@@ -44,7 +50,7 @@ class TurnerPreferences(context: Context) {
             dimScreen = prefs.getBoolean(KEY_DIM_SCREEN, false),
             readerBackground = resolvedBackground,
             autoHideHud = prefs.getBoolean(KEY_AUTO_HIDE_HUD, true),
-            backButtonTurnsPage = prefs.getBoolean(KEY_BACK_BUTTON_NEXT, false),
+            backButtonMode = resolvedBackMode,
             musicButtonAction = MusicButtonAction.entries.firstOrNull { it.name == musicActionName }
                 ?: MusicButtonAction.PHONE_PLAYER,
             lastDeviceAddress = prefs.getString(KEY_LAST_ADDRESS, null),
@@ -67,7 +73,7 @@ class TurnerPreferences(context: Context) {
             .putBoolean(KEY_DIM_SCREEN, updated.dimScreen)
             .putString(KEY_READER_BACKGROUND, updated.readerBackground.name)
             .putBoolean(KEY_AUTO_HIDE_HUD, updated.autoHideHud)
-            .putBoolean(KEY_BACK_BUTTON_NEXT, updated.backButtonTurnsPage)
+            .putString(KEY_BACK_BUTTON_MODE, updated.backButtonMode.name)
             .putString(KEY_MUSIC_ACTION, updated.musicButtonAction.name)
             .putString(KEY_LAST_ADDRESS, updated.lastDeviceAddress)
             .putString(KEY_LAST_NAME, updated.lastDeviceName)
@@ -89,6 +95,7 @@ class TurnerPreferences(context: Context) {
         private const val KEY_READER_BACKGROUND = "reader_background"
         private const val KEY_AUTO_HIDE_HUD = "auto_hide_hud"
         private const val KEY_BACK_BUTTON_NEXT = "back_button_turns_page"
+        private const val KEY_BACK_BUTTON_MODE = "back_button_mode"
         private const val KEY_MUSIC_ACTION = "music_button_action"
         private const val KEY_LAST_ADDRESS = "last_device_address"
         private const val KEY_LAST_NAME = "last_device_name"

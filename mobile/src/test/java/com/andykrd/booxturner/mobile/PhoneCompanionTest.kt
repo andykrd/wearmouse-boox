@@ -111,4 +111,23 @@ class PhoneCompanionTest {
         )
         assertEquals(1, MediaBridgeRepository.selectPreferredIndex(spotifyBeatsIdleGeneric))
     }
+
+    @Test
+    fun resolveAlbumArtUrlConvertsSpotifyImageUris() {
+        assertEquals(
+            "https://i.scdn.co/image/ab67616d0000b2731234567890abcdef",
+            MediaBridgeRepository.resolveAlbumArtUrl("spotify:image:ab67616d0000b2731234567890abcdef")
+        )
+        assertEquals(
+            "https://i.scdn.co/image/direct",
+            MediaBridgeRepository.resolveAlbumArtUrl("https://i.scdn.co/image/direct")
+        )
+        assertEquals(
+            "content://com.spotify.music/art/1",
+            MediaBridgeRepository.resolveAlbumArtUrl("content://com.spotify.music/art/1")
+        )
+        assertNull(MediaBridgeRepository.resolveAlbumArtUrl("spotify:image:"))
+        assertNull(MediaBridgeRepository.resolveAlbumArtUrl("   "))
+        assertNull(MediaBridgeRepository.resolveAlbumArtUrl(null))
+    }
 }

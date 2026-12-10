@@ -3,6 +3,9 @@ package com.andykrd.booxturner.mobile
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -200,6 +203,12 @@ object MediaBridgeRepository {
         val artKey = "$title|$artist"
         val isNewTrack = artKey != cachedArtKey
         val inlineArt = encodeAlbumArtThumbnail(metadata)
+            ?: if (title.isNotBlank() && playerPackage.isNotBlank()) {
+                MediaBridgeListenerService.extractNotificationLargeIcon(appContext, playerPackage)
+                    ?.let { compressAlbumArtBitmap(it, recycleSource = false) }
+            } else {
+                null
+            }
         val artBytes: ByteArray? = when {
             title.isBlank() -> {
                 cachedArtKey = ""
@@ -214,18 +223,18 @@ object MediaBridgeRepository {
                 inlineArt
             }
             isNewTrack -> {
-                // Track changed and inline bitmap hasn't arrived yet: clear stale cover immediately
-                // and try fetching from ALBUM_ART_URI / ART_URI asynchronously.
+                // Track changed and art isn't ready yet: clear stale cover immediately
+                // and try fetching from ALBUM_ART_URI / ART_URI (including spotify:image: URIs).
                 cachedArtKey = artKey
                 cachedArtBytes = null
-                val artUri = extractAlbumArtUri(metadata)
+                val artUri = resolveAlbumArtUrl(extractAlbumArtUri(metadata))
                 if (!artUri.isNullOrBlank()) {
                     fetchAlbumArtFromUriAsync(appContext, artKey, artUri, state, playerPackage)
                 }
                 null
             }
             cachedArtBytes == null -> {
-                val artUri = extractAlbumArtUri(metadata)
+                val artUri = resolveAlbumArtUrl(extractAlbumArtUri(metadata))
                 if (!artUri.isNullOrBlank() && loadingArtKey != artKey) {
                     fetchAlbumArtFromUriAsync(appContext, artKey, artUri, state, playerPackage)
                 }
@@ -238,6 +247,8 @@ object MediaBridgeRepository {
         _activePackageName.value = playerPackage
         pushStateToWatch(appContext, state, playerPackage, artBytes)
     }
+
+    fun needsAlbumArt(): Boolean = cachedArtKey.isNotBlank() && cachedArtBytes == null
 
     fun executeCommand(context: Context, command: MediaCommand) {
         val appContext = context.applicationContext
@@ -316,12 +327,16 @@ object MediaBridgeRepository {
             }
         } else {
             val streamAdjusted = runCatching {
-                audioManager?.adjustStreamVolume(
-                    AudioManager.STREAM_MUSIC,
-                    direction,
-                    AudioManager.FLAG_SHOW_UI
-                )
-                audioManager != null
+                if (audioManager != null) {
+                    audioManager.adjustStreamVolume(
+                        AudioManager.STREAM_MUSIC,
+                        direction,
+                        AudioManager.FLAG_SHOW_UI
+                    )
+                    true
+                } else {
+                    false
+                }
             }.getOrDefault(false)
 
             if (!streamAdjusted && controller != null) {
@@ -396,6 +411,35 @@ object MediaBridgeRepository {
             ?.takeIf { it.isNotBlank() }
             ?: metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)
                 ?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Normalizes media artwork URIs, converting Spotify's proprietary `spotify:image:<id>` scheme
+     * into the public CDN HTTPS URL `https://i.scdn.co/image/<id>`.
+     */
+    internal fun resolveAlbumArtUrl(rawUri: String?): String? {
+        val trimmed = rawUri?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.startsWith("spotify:image:", ignoreCase = true)) {
+            val imageId = trimmed.substringAfter("spotify:image:").trim()
+            return if (imageId.isNotEmpty()) "https://i.scdn.co/image/$imageId" else null
+        }
+        return trimmed
+    }
+
+    internal fun drawableToBitmap(drawable: Drawable): Bitmap? {
+        if (drawable is BitmapDrawable && drawable.bitmap != null) {
+            return drawable.bitmap
+        }
+        val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: 320
+        val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: 320
+        return runCatching {
+            val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, canvas.width, canvas.height)
+            drawable.draw(canvas)
+            bmp
+        }.getOrNull()
     }
 
     private fun encodeAlbumArtThumbnail(metadata: MediaMetadata?): ByteArray? {
