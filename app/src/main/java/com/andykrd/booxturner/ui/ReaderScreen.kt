@@ -144,7 +144,7 @@ fun ReaderScreen(
         hudVisible = hudVisible
     )
     val pageSurfaceAlpha by animateFloatAsState(
-        targetValue = if (hudOverlayLock) 0.16f else 1f,
+        targetValue = if (hudOverlayLock) 0.26f else 1f,
         animationSpec = tween(durationMillis = 240),
         label = "pageSurfaceGreyout"
     )
@@ -413,6 +413,9 @@ fun ReaderScreen(
                     .alpha(pageSurfaceAlpha)
             ) {
                 // Subtle OLED border ring for directional feedback
+                val primaryGlyphColor = Color(0xFFCBD5E1)
+                val secondaryGlyphColor = Color(0xFF94A3B8)
+                val dividerLineColor = Color(0xFF334155)
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     if (showTapZones) {
                         when (settings.tapZoneLayout) {
@@ -421,7 +424,7 @@ fun ReaderScreen(
                             TapZoneLayout.TOP_BOTTOM -> {
                                 val splitY = size.height * 0.34f
                                 drawLine(
-                                    color = Color(0xFF1E2430),
+                                    color = dividerLineColor,
                                     start = Offset(size.width * 0.22f, splitY),
                                     end = Offset(size.width * 0.78f, splitY),
                                     strokeWidth = 2f
@@ -431,7 +434,7 @@ fun ReaderScreen(
                             TapZoneLayout.LEFT_RIGHT -> {
                                 val splitX = size.width * 0.32f
                                 drawLine(
-                                    color = Color(0xFF1E2430),
+                                    color = dividerLineColor,
                                     start = Offset(splitX, size.height * 0.24f),
                                     end = Offset(splitX, size.height * 0.76f),
                                     strokeWidth = 2f
@@ -441,7 +444,7 @@ fun ReaderScreen(
                             TapZoneLayout.RIGHT_LEFT -> {
                                 val splitX = size.width * 0.68f
                                 drawLine(
-                                    color = Color(0xFF1E2430),
+                                    color = dividerLineColor,
                                     start = Offset(splitX, size.height * 0.24f),
                                     end = Offset(splitX, size.height * 0.76f),
                                     strokeWidth = 2f
@@ -468,7 +471,7 @@ fun ReaderScreen(
                             tint = if (flashActive && lastDirection == PageDirection.NEXT) {
                                 Color(0xFF38BDF8)
                             } else {
-                                Color(0xFF64748B)
+                                primaryGlyphColor
                             },
                             modifier = Modifier.size(38.dp)
                         )
@@ -477,7 +480,7 @@ fun ReaderScreen(
                             color = if (flashActive && lastDirection == PageDirection.NEXT) {
                                 Color(0xFF38BDF8)
                             } else {
-                                Color(0xFF64748B)
+                                primaryGlyphColor
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -489,7 +492,7 @@ fun ReaderScreen(
                             color = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
                                 Color(0xFFFBBF24)
                             } else {
-                                Color(0xFF475569)
+                                secondaryGlyphColor
                             },
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Medium
@@ -511,7 +514,7 @@ fun ReaderScreen(
                                 color = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
                                     Color(0xFFFBBF24)
                                 } else {
-                                    Color(0xFF475569)
+                                    secondaryGlyphColor
                                 },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium
@@ -528,13 +531,13 @@ fun ReaderScreen(
                                     tint = if (flashActive && lastDirection == PageDirection.NEXT) {
                                         Color(0xFF38BDF8)
                                     } else {
-                                        Color(0xFF64748B)
+                                        primaryGlyphColor
                                     },
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
                                     text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else "NEXT",
-                                    color = Color(0xFF64748B),
+                                    color = primaryGlyphColor,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -559,13 +562,13 @@ fun ReaderScreen(
                                     tint = if (flashActive && lastDirection == PageDirection.NEXT) {
                                         Color(0xFF38BDF8)
                                     } else {
-                                        Color(0xFF64748B)
+                                        primaryGlyphColor
                                     },
                                     modifier = Modifier.size(38.dp)
                                 )
                                 Text(
                                     text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else "NEXT",
-                                    color = Color(0xFF64748B),
+                                    color = primaryGlyphColor,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -582,13 +585,13 @@ fun ReaderScreen(
                                     tint = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
                                         Color(0xFFFBBF24)
                                     } else {
-                                        Color(0xFF475569)
+                                        secondaryGlyphColor
                                     },
                                     modifier = Modifier.size(28.dp)
                                 )
                                 Text(
                                     text = "PREV",
-                                    color = Color(0xFF475569),
+                                    color = secondaryGlyphColor,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -613,13 +616,13 @@ fun ReaderScreen(
                                 tint = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
                                     Color(0xFFFBBF24)
                                 } else {
-                                    Color(0xFF475569)
+                                    secondaryGlyphColor
                                 },
                                 modifier = Modifier.size(28.dp)
                             )
                             Text(
                                 text = "PREV",
-                                color = Color(0xFF475569),
+                                color = secondaryGlyphColor,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -636,13 +639,13 @@ fun ReaderScreen(
                                 tint = if (flashActive && lastDirection == PageDirection.NEXT) {
                                     Color(0xFF38BDF8)
                                 } else {
-                                    Color(0xFF64748B)
+                                    primaryGlyphColor
                                 },
                                 modifier = Modifier.size(38.dp)
                             )
                             Text(
                                 text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else "NEXT",
-                                color = Color(0xFF64748B),
+                                color = primaryGlyphColor,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -663,7 +666,7 @@ fun ReaderScreen(
                         color = when {
                             flashActive && lastDirection == PageDirection.NEXT -> Color(0xFF38BDF8)
                             flashActive && lastDirection == PageDirection.PREVIOUS -> Color(0xFFFBBF24)
-                            else -> Color(0xFF64748B)
+                            else -> primaryGlyphColor
                         },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -672,7 +675,7 @@ fun ReaderScreen(
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = if (settings.rotaryEnabled) "BACK KEY · BEZEL" else "BACK KEY",
-                        color = Color(0xFF475569),
+                        color = secondaryGlyphColor,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -692,7 +695,7 @@ fun ReaderScreen(
                             tint = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
                                 Color(0xFFFBBF24)
                             } else {
-                                Color(0xFF334155)
+                                secondaryGlyphColor
                             },
                             modifier = Modifier.size(28.dp)
                         )
@@ -705,7 +708,7 @@ fun ReaderScreen(
                             color = when {
                                 flashActive && lastDirection == PageDirection.NEXT -> Color(0xFF38BDF8)
                                 flashActive && lastDirection == PageDirection.PREVIOUS -> Color(0xFFFBBF24)
-                                else -> Color(0xFF64748B)
+                                else -> primaryGlyphColor
                             },
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -717,7 +720,7 @@ fun ReaderScreen(
                             tint = if (flashActive && lastDirection == PageDirection.NEXT) {
                                 Color(0xFF38BDF8)
                             } else {
-                                Color(0xFF334155)
+                                secondaryGlyphColor
                             },
                             modifier = Modifier.size(28.dp)
                         )
