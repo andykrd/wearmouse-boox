@@ -60,4 +60,20 @@ class GestureClassifierTest {
         org.junit.Assert.assertTrue(GestureClassifier.isHideHudSwipe(-5f, 80f, 60f))
         org.junit.Assert.assertFalse(GestureClassifier.isHideHudSwipe(80f, 10f, 60f))
     }
+
+    @Test
+    fun hudOverlayLocksPageTurnsOnlyWhenAutoHideEnabledAndHudVisible() {
+        org.junit.Assert.assertTrue(
+            GestureClassifier.isHudOverlayLockingPageTurns(autoHideHud = true, hudVisible = true)
+        )
+        org.junit.Assert.assertFalse(
+            GestureClassifier.isHudOverlayLockingPageTurns(autoHideHud = true, hudVisible = false)
+        )
+        org.junit.Assert.assertFalse(
+            GestureClassifier.isHudOverlayLockingPageTurns(autoHideHud = false, hudVisible = true)
+        )
+        org.junit.Assert.assertFalse(
+            GestureClassifier.isHudOverlayLockingPageTurns(autoHideHud = false, hudVisible = false)
+        )
+    }
 }

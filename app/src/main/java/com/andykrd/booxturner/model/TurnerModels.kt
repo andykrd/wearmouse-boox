@@ -170,6 +170,14 @@ object GestureClassifier {
         dy >= thresholdPx && abs(dy) > abs(dx)
 
     /**
+     * When Zen auto-hide is enabled and the HUD overlay is open, page turns are locked/greyed out
+     * so control taps never turn pages accidentally. When auto-hide is disabled (HUD always shown),
+     * page turns must stay active.
+     */
+    fun isHudOverlayLockingPageTurns(autoHideHud: Boolean, hudVisible: Boolean): Boolean =
+        autoHideHud && hudVisible
+
+    /**
      * Asymmetric tap zone layout for one-finger blind reading:
      * - LEFT_RIGHT: Left 32% -> PREVIOUS, Right 68% -> NEXT
      * - TOP_BOTTOM: Top 32% -> PREVIOUS, Bottom 68% -> NEXT

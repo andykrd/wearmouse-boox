@@ -90,17 +90,6 @@ fun ReaderScreen(
 
     var hudVisible by remember { mutableStateOf(true) }
     var hudActivityTick by remember { mutableLongStateOf(0L) }
-    var prevRotation by remember { mutableStateOf(settings.screenRotation) }
-    var rotationBadgeVisible by remember { mutableStateOf(false) }
-
-    LaunchedEffect(settings.screenRotation) {
-        if (settings.screenRotation != prevRotation) {
-            prevRotation = settings.screenRotation
-            rotationBadgeVisible = true
-            delay(850L)
-            rotationBadgeVisible = false
-        }
-    }
 
     LaunchedEffect(lastTurnCounter) {
         if (lastTurnCounter > 0L) {
@@ -128,6 +117,15 @@ fun ReaderScreen(
         label = "hudFade"
     )
     val hudInteractive = hudVisible || !settings.autoHideHud
+    val hudOverlayLock = GestureClassifier.isHudOverlayLockingPageTurns(
+        autoHideHud = settings.autoHideHud,
+        hudVisible = hudVisible
+    )
+    val pageSurfaceAlpha by animateFloatAsState(
+        targetValue = if (hudOverlayLock) 0.16f else 1f,
+        animationSpec = tween(durationMillis = 240),
+        label = "pageSurfaceGreyout"
+    )
 
     val swipeThresholdPx = with(LocalDensity.current) { 38.dp.toPx() }
     val tapSlopPx = with(LocalDensity.current) { 18.dp.toPx() }
@@ -166,7 +164,7 @@ fun ReaderScreen(
             .fillMaxSize()
             .background(Color.Black)
             .onRotaryScrollEvent { event ->
-                if (!settings.rotaryEnabled) return@onRotaryScrollEvent false
+                if (!settings.rotaryEnabled || hudOverlayLock) return@onRotaryScrollEvent false
                 val dir = rotaryAccumulator.onScroll(
                     deltaPx = event.verticalScrollPixels,
                     nowMs = event.uptimeMillis
@@ -204,7 +202,7 @@ fun ReaderScreen(
                     )
             )
         }
-        // Full-screen touch surface (beneath top/bottom pills)
+        // Full-screen touch surface (beneath top/bottom pills & center rotate dial)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -213,7 +211,9 @@ fun ReaderScreen(
                     settings.keyPreset,
                     settings.invertDirection,
                     settings.tapZoneLayout,
-                    settings.autoHideHud
+                    settings.autoHideHud,
+                    hudOverlayLock,
+                    connectionState
                 ) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -235,16 +235,18 @@ fun ReaderScreen(
                             }
 
                             if (!swipeFired) {
-                                if (settings.autoHideHud && GestureClassifier.isRevealHudSwipe(dx, dy, swipeThresholdPx)) {
+                                if (settings.autoHideHud && !hudVisible && GestureClassifier.isRevealHudSwipe(dx, dy, swipeThresholdPx)) {
                                     swipeFired = true
                                     change.consume()
                                     hudVisible = true
                                     hudActivityTick++
-                                } else if (settings.autoHideHud && hudVisible && GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx)) {
+                                } else if (hudOverlayLock && GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx)) {
                                     swipeFired = true
                                     change.consume()
-                                    hudVisible = false
-                                } else if (swipesEnabled) {
+                                    if (connectionState is ConnectionState.Connected) {
+                                        hudVisible = false
+                                    }
+                                } else if (!hudOverlayLock && swipesEnabled) {
                                     val swipeDir = if (settings.autoHideHud) {
                                         GestureClassifier.classifyHorizontalSwipe(dx, dy, swipeThresholdPx)
                                     } else {
@@ -263,17 +265,24 @@ fun ReaderScreen(
                             }
 
                             if (!change.pressed) {
-                                if (!swipeFired && tapsEnabled && maxDragDist <= tapSlopPx) {
-                                    val tapDir = GestureClassifier.classifyTapZone(
-                                        tapX = startPos.x,
-                                        widthPx = size.width.toFloat(),
-                                        tapY = startPos.y,
-                                        heightPx = size.height.toFloat(),
-                                        layout = settings.tapZoneLayout
-                                    )
-                                    lastDirection = tapDir
-                                    lastTurnCounter++
-                                    onTurnPage(tapDir)
+                                if (!swipeFired && maxDragDist <= tapSlopPx) {
+                                    if (hudOverlayLock) {
+                                        // Tap on dimmed empty background dismisses HUD straight back to reading
+                                        if (connectionState is ConnectionState.Connected) {
+                                            hudVisible = false
+                                        }
+                                    } else if (tapsEnabled) {
+                                        val tapDir = GestureClassifier.classifyTapZone(
+                                            tapX = startPos.x,
+                                            widthPx = size.width.toFloat(),
+                                            tapY = startPos.y,
+                                            heightPx = size.height.toFloat(),
+                                            layout = settings.tapZoneLayout
+                                        )
+                                        lastDirection = tapDir
+                                        lastTurnCounter++
+                                        onTurnPage(tapDir)
+                                    }
                                 }
                                 break
                             }
@@ -281,7 +290,12 @@ fun ReaderScreen(
                     }
                 }
         ) {
-            // Subtle OLED border ring for directional feedback
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(pageSurfaceAlpha)
+            ) {
+                // Subtle OLED border ring for directional feedback
             Canvas(modifier = Modifier.fillMaxSize()) {
                 if (showTapZones) {
                     if (settings.tapZoneLayout == TapZoneLayout.TOP_BOTTOM) {
@@ -457,6 +471,7 @@ fun ReaderScreen(
                     }
                 }
             }
+            }
         }
 
         // Top Arc: [Settings ⚙]  [● Go7]  [Media ♪]
@@ -574,41 +589,52 @@ fun ReaderScreen(
                 }
             }
 
-            // Bottom Arc: Quick [Rotate ↻] + [Play/Pause] + [Next Track ⏭]
-            val isCustomRotation = settings.screenRotation != ScreenRotation.DEG_0
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 13.dp)
-                    .alpha(hudAlpha),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Box(
+            // Center stationary Rotate & Lock dial (only in Zen HUD overlay mode when page turns are locked)
+            if (settings.autoHideHud) {
+                val isCustomRotation = settings.screenRotation != ScreenRotation.DEG_0
+                Column(
                     modifier = Modifier
-                        .padding(bottom = 5.dp)
-                        .size(32.dp)
+                        .align(Alignment.Center)
+                        .alpha(hudAlpha)
+                        .size(56.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF11151E))
+                        .background(Color(0xE6111827))
                         .border(
-                            width = 1.dp,
-                            color = if (isCustomRotation) Color(0xFF38BDF8).copy(alpha = 0.7f) else Color(0xFF1F2937),
+                            width = 1.5.dp,
+                            color = if (isCustomRotation) Color(0xFF38BDF8) else Color(0xFF334155),
                             shape = CircleShape
                         )
-                        .clickable(enabled = hudInteractive) {
+                        .clickable(enabled = hudOverlayLock) {
                             hudActivityTick++
                             onRotateScreen()
                         },
-                    contentAlignment = Alignment.Center
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_rotate_right),
                         contentDescription = "Rotate screen",
-                        tint = if (isCustomRotation) Color(0xFF38BDF8) else Color(0xFF94A3B8),
-                        modifier = Modifier.size(16.dp)
+                        tint = if (isCustomRotation) Color(0xFF38BDF8) else Color(0xFFCBD5E1),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = settings.screenRotation.shortLabel,
+                        color = if (isCustomRotation) Color(0xFF38BDF8) else Color(0xFF94A3B8),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
+            }
 
+            // Bottom Arc: Clean Quick [Play/Pause] + [Next Track ⏭]
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp)
+                    .alpha(hudAlpha),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(34.dp)
@@ -635,8 +661,7 @@ fun ReaderScreen(
 
                 Box(
                     modifier = Modifier
-                        .padding(bottom = 4.dp)
-                        .width(48.dp)
+                        .width(56.dp)
                         .height(34.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color(0xFF11151E))
@@ -654,32 +679,6 @@ fun ReaderScreen(
                         modifier = Modifier.size(19.dp)
                     )
                 }
-            }
-        }
-
-        if (rotationBadgeVisible) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xE60B1120))
-                    .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.7f), RoundedCornerShape(50))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_rotate_right),
-                    contentDescription = null,
-                    tint = Color(0xFF38BDF8),
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = settings.screenRotation.shortLabel,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
             }
         }
     }
