@@ -57,6 +57,9 @@ class GestureClassifierTest {
 
         org.junit.Assert.assertTrue(GestureClassifier.isRevealHudSwipe(10f, -80f, 60f))
         org.junit.Assert.assertFalse(GestureClassifier.isRevealHudSwipe(-80f, -20f, 60f))
+        org.junit.Assert.assertTrue(GestureClassifier.isVerticalHudRevealSwipe(10f, -80f, 60f))
+        org.junit.Assert.assertTrue(GestureClassifier.isVerticalHudRevealSwipe(-5f, 80f, 60f))
+        org.junit.Assert.assertFalse(GestureClassifier.isVerticalHudRevealSwipe(80f, 10f, 60f))
         org.junit.Assert.assertTrue(GestureClassifier.isHideHudSwipe(-5f, 80f, 60f))
         org.junit.Assert.assertFalse(GestureClassifier.isHideHudSwipe(80f, 10f, 60f))
     }

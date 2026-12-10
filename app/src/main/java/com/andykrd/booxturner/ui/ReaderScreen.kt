@@ -76,6 +76,7 @@ fun ReaderScreen(
     settings: TurnerSettings,
     isMediaPlaying: Boolean = false,
     albumArtBytes: ByteArray? = null,
+    externalTurnEvent: Pair<Long, PageDirection>? = null,
     onTurnPage: (PageDirection) -> Boolean,
     onMediaPlayPause: () -> Unit,
     onMediaNextTrack: () -> Unit,
@@ -90,6 +91,13 @@ fun ReaderScreen(
 
     var hudVisible by remember { mutableStateOf(true) }
     var hudActivityTick by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(externalTurnEvent) {
+        if (externalTurnEvent != null) {
+            lastDirection = externalTurnEvent.second
+            lastTurnCounter++
+        }
+    }
 
     LaunchedEffect(lastTurnCounter) {
         if (lastTurnCounter > 0L) {
@@ -235,7 +243,7 @@ fun ReaderScreen(
                             }
 
                             if (!swipeFired) {
-                                if (settings.autoHideHud && !hudVisible && GestureClassifier.isRevealHudSwipe(dx, dy, swipeThresholdPx)) {
+                                if (settings.autoHideHud && !hudVisible && GestureClassifier.isVerticalHudRevealSwipe(dx, dy, swipeThresholdPx)) {
                                     swipeFired = true
                                     change.consume()
                                     hudVisible = true
@@ -481,12 +489,17 @@ fun ReaderScreen(
             ConnectionState.Disconnected -> Color(0xFF64748B) to "Connect"
         }
 
-        // Minimal Zen indicators when HUD is auto-hidden (subtle top dot + bottom swipe-up handle)
+        // Minimal Zen indicators when HUD is auto-hidden.
+        // At 180°, swap handle to visual TopCenter (= physical bottom edge, away from Quick Settings shade).
         if (hudAlpha < 0.35f) {
+            val handleAtTop = settings.screenRotation == ScreenRotation.DEG_180
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 12.dp)
+                    .align(if (handleAtTop) Alignment.BottomCenter else Alignment.TopCenter)
+                    .padding(
+                        top = if (handleAtTop) 0.dp else 12.dp,
+                        bottom = if (handleAtTop) 12.dp else 0.dp
+                    )
                     .alpha(1f - hudAlpha)
                     .size(6.dp)
                     .clip(CircleShape)
@@ -494,8 +507,11 @@ fun ReaderScreen(
             )
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 11.dp)
+                    .align(if (handleAtTop) Alignment.TopCenter else Alignment.BottomCenter)
+                    .padding(
+                        top = if (handleAtTop) 11.dp else 0.dp,
+                        bottom = if (handleAtTop) 0.dp else 11.dp
+                    )
                     .alpha(1f - hudAlpha)
                     .width(28.dp)
                     .height(3.dp)

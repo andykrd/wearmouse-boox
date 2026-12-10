@@ -85,6 +85,7 @@ data class TurnerSettings(
     val albumArtOnReader: Boolean = true,
     val autoHideHud: Boolean = true,
     val screenRotation: ScreenRotation = ScreenRotation.DEG_0,
+    val backButtonTurnsPage: Boolean = false,
     val musicButtonAction: MusicButtonAction = MusicButtonAction.PHONE_PLAYER,
     val lastDeviceAddress: String? = null,
     val lastDeviceName: String? = null
@@ -164,6 +165,10 @@ object GestureClassifier {
     /** Upward vertical swipe reveals the auto-hidden Zen HUD controls. */
     fun isRevealHudSwipe(dx: Float, dy: Float, thresholdPx: Float): Boolean =
         dy <= -thresholdPx && abs(dy) > abs(dx)
+
+    /** Any vertical swipe (up or down) reveals the hidden Zen HUD — avoids Quick Settings conflict at 180°. */
+    fun isVerticalHudRevealSwipe(dx: Float, dy: Float, thresholdPx: Float): Boolean =
+        abs(dy) >= thresholdPx && abs(dy) > abs(dx)
 
     /** Downward vertical swipe dismisses the Zen HUD controls immediately. */
     fun isHideHudSwipe(dx: Float, dy: Float, thresholdPx: Float): Boolean =

@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -86,6 +87,7 @@ class MainActivity : ComponentActivity() {
     private var hasBtPermissions by mutableStateOf(false)
     private var currentScreen by mutableStateOf(AppScreen.READER)
     private var lastActivityTick by mutableLongStateOf(0L)
+    private var externalTurnEvent by mutableStateOf<Pair<Long, PageDirection>?>(null)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -270,6 +272,11 @@ class MainActivity : ComponentActivity() {
             sent
         }
 
+        BackHandler(enabled = currentScreen == AppScreen.READER && settings.backButtonTurnsPage) {
+            handleTurnPage(PageDirection.NEXT)
+            externalTurnEvent = SystemClock.elapsedRealtime() to PageDirection.NEXT
+        }
+
         val openMediaAction: () -> Unit = {
             if (settings.musicButtonAction == MusicButtonAction.OPEN_SPOTIFY && launchNativeSpotify()) {
                 // Launched native Spotify app; swiping back returns straight to Boox Turner Reader
@@ -299,6 +306,7 @@ class MainActivity : ComponentActivity() {
                 settings = settings,
                 isMediaPlaying = playbackState.isPlaying,
                 albumArtBytes = albumArtBytes,
+                externalTurnEvent = externalTurnEvent,
                 onTurnPage = handleTurnPage,
                 onMediaPlayPause = { dispatchQuickMediaCommand(MediaCommand.PLAY_PAUSE) },
                 onMediaNextTrack = { dispatchQuickMediaCommand(MediaCommand.NEXT) },
@@ -373,6 +381,7 @@ class MainActivity : ComponentActivity() {
                                         mediaCoordinator.refresh()
                                         currentScreen = AppScreen.MEDIA
                                     },
+                                    onOpenWatchOrientation = { openSystemOrientationSettings() },
                                     onBack = { currentScreen = AppScreen.READER }
                                 )
 
@@ -426,8 +435,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openSystemOrientationSettings() {
+        val candidates = listOf(
+            Intent(SAMSUNG_ORIENTATION_ACTION),
+            Intent(SAMSUNG_GENERAL_SETTINGS_ACTION),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in candidates) {
+            val launched = runCatching {
+                startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (launched) return
+        }
+    }
+
     companion object {
         private const val SPOTIFY_PACKAGE = "com.spotify.music"
+        private const val SAMSUNG_ORIENTATION_ACTION =
+            "com.samsung.android.clockwork.settings.ACTION_MSG_ID_SHOW_ORIENTATION"
+        private const val SAMSUNG_GENERAL_SETTINGS_ACTION =
+            "com.samsung.android.clockwork.settings.action.SHOW_GENERAL_SETTING"
     }
 
     private fun startHidAutoConnect() {

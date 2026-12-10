@@ -44,6 +44,7 @@ fun SettingsScreen(
     onTestTurn: (PageDirection) -> Unit,
     onOpenDevices: () -> Unit,
     onOpenMedia: () -> Unit,
+    onOpenWatchOrientation: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val listState = rememberScalingLazyListState()
@@ -94,6 +95,17 @@ fun SettingsScreen(
                     label = { Text("Screen rotation", fontWeight = FontWeight.Medium) },
                     secondaryLabel = { Text(settings.screenRotation.label, color = Color(0xFF38BDF8)) },
                     icon = { Icon(painterResource(R.drawable.ic_rotate_right), contentDescription = null) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
+                )
+            }
+
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenWatchOrientation,
+                    label = { Text("Watch orientation", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = { Text("System wrist & shade", color = Color(0xFF94A3B8)) },
+                    icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
                     colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
                 )
             }
@@ -175,6 +187,23 @@ fun SettingsScreen(
                     label = { Text("Rotary bezel") },
                     secondaryLabel = { Text("Turn pages by bezel") },
                     toggleControl = { Switch(checked = settings.rotaryEnabled) },
+                    colors = ToggleChipDefaults.toggleChipColors(
+                        uncheckedStartBackgroundColor = Color(0xFF111827),
+                        uncheckedEndBackgroundColor = Color(0xFF111827)
+                    )
+                )
+            }
+
+            item {
+                ToggleChip(
+                    modifier = Modifier.fillMaxWidth(),
+                    checked = settings.backButtonTurnsPage,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(backButtonTurnsPage = checked) }
+                    },
+                    label = { Text("Back button") },
+                    secondaryLabel = { Text("Press for Next page") },
+                    toggleControl = { Switch(checked = settings.backButtonTurnsPage) },
                     colors = ToggleChipDefaults.toggleChipColors(
                         uncheckedStartBackgroundColor = Color(0xFF111827),
                         uncheckedEndBackgroundColor = Color(0xFF111827)
