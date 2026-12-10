@@ -1,7 +1,10 @@
 package com.andykrd.booxturner.model
 
+import com.andykrd.booxturner.shared.TapZoneLayout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GestureClassifierTest {
@@ -21,12 +24,29 @@ class GestureClassifierTest {
     }
 
     @Test
-    fun classifiesAsymmetricTapZones() {
+    fun classifiesAsymmetricAndOneHandTapZones() {
         val width = 480f
-        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifyTapZone(50f, width))
-        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifyTapZone(150f, width))
-        assertEquals(PageDirection.NEXT, GestureClassifier.classifyTapZone(160f, width))
-        assertEquals(PageDirection.NEXT, GestureClassifier.classifyTapZone(400f, width))
+        // Right-hand (32% Prev | 68% Next)
+        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifyTapZone(50f, width, layout = TapZoneLayout.LEFT_RIGHT))
+        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifyTapZone(150f, width, layout = TapZoneLayout.LEFT_RIGHT))
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifyTapZone(160f, width, layout = TapZoneLayout.LEFT_RIGHT))
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifyTapZone(400f, width, layout = TapZoneLayout.LEFT_RIGHT))
+
+        // Left-hand mirror (68% Next | 32% Prev)
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifyTapZone(50f, width, layout = TapZoneLayout.RIGHT_LEFT))
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifyTapZone(320f, width, layout = TapZoneLayout.RIGHT_LEFT))
+        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifyTapZone(340f, width, layout = TapZoneLayout.RIGHT_LEFT))
+        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifyTapZone(450f, width, layout = TapZoneLayout.RIGHT_LEFT))
+
+        // All-Next safe layout: tap anywhere -> NEXT
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifyTapZone(10f, width, layout = TapZoneLayout.ALL_NEXT))
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifyTapZone(240f, width, layout = TapZoneLayout.ALL_NEXT))
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifyTapZone(470f, width, layout = TapZoneLayout.ALL_NEXT))
+
+        // Quick layout cycle loops cleanly across the 3 core one-hand layouts
+        assertEquals(TapZoneLayout.LEFT_RIGHT, TapZoneLayout.ALL_NEXT.nextQuickLayout())
+        assertEquals(TapZoneLayout.RIGHT_LEFT, TapZoneLayout.LEFT_RIGHT.nextQuickLayout())
+        assertEquals(TapZoneLayout.ALL_NEXT, TapZoneLayout.RIGHT_LEFT.nextQuickLayout())
     }
 
     @Test
@@ -50,18 +70,20 @@ class GestureClassifierTest {
     }
 
     @Test
-    fun zenModeSeparatesHorizontalPageTurnsFromVerticalHudSwipes() {
+    fun zenModeSeparatesHorizontalPageTurnsFromBottomEdgeHudSwipes() {
         assertEquals(PageDirection.NEXT, GestureClassifier.classifyHorizontalSwipe(-80f, 15f, 60f))
         assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifyHorizontalSwipe(80f, -15f, 60f))
         assertNull(GestureClassifier.classifyHorizontalSwipe(10f, -90f, 60f))
 
-        org.junit.Assert.assertTrue(GestureClassifier.isRevealHudSwipe(10f, -80f, 60f))
-        org.junit.Assert.assertFalse(GestureClassifier.isRevealHudSwipe(-80f, -20f, 60f))
-        org.junit.Assert.assertTrue(GestureClassifier.isVerticalHudRevealSwipe(10f, -80f, 60f))
-        org.junit.Assert.assertTrue(GestureClassifier.isVerticalHudRevealSwipe(-5f, 80f, 60f))
-        org.junit.Assert.assertFalse(GestureClassifier.isVerticalHudRevealSwipe(80f, 10f, 60f))
-        org.junit.Assert.assertTrue(GestureClassifier.isHideHudSwipe(-5f, 80f, 60f))
-        org.junit.Assert.assertFalse(GestureClassifier.isHideHudSwipe(80f, 10f, 60f))
+        // Reveal HUD only on upward swipe starting in the bottom 40% (y >= 60% of 480 = 288)
+        assertTrue(GestureClassifier.isRevealHudSwipe(10f, -80f, 60f, startY = 400f, heightPx = 480f))
+        assertFalse(GestureClassifier.isRevealHudSwipe(10f, -80f, 60f, startY = 200f, heightPx = 480f))
+        assertFalse(GestureClassifier.isRevealHudSwipe(-80f, -20f, 60f, startY = 400f, heightPx = 480f))
+        assertFalse(GestureClassifier.isRevealHudSwipe(10f, 80f, 60f, startY = 400f, heightPx = 480f))
+
+        // Dismiss HUD on downward swipe
+        assertTrue(GestureClassifier.isHideHudSwipe(-5f, 80f, 60f))
+        assertFalse(GestureClassifier.isHideHudSwipe(80f, 10f, 60f))
     }
 
     @Test

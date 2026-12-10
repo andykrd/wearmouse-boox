@@ -2,13 +2,17 @@ package com.andykrd.booxturner.mobile
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.PlaybackState
+import android.net.Uri
 import android.util.Log
 import android.view.KeyEvent
 import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import com.andykrd.booxturner.shared.MediaCommand
 import com.andykrd.booxturner.shared.MediaPlaybackState
 import com.andykrd.booxturner.shared.MediaProtocol
@@ -52,6 +56,9 @@ object MediaBridgeRepository {
 
     @Volatile
     private var cachedArtBytes: ByteArray? = null
+
+    @Volatile
+    private var loadingArtKey: String = ""
 
     internal data class SessionCandidate(
         val packageName: String,
@@ -191,15 +198,40 @@ object MediaBridgeRepository {
         )
 
         val artKey = "$title|$artist"
-        val artBytes = if (artKey != cachedArtKey || cachedArtBytes == null) {
-            val encoded = encodeAlbumArtThumbnail(metadata)
-            if (encoded != null || title.isBlank()) {
-                cachedArtKey = artKey
-                cachedArtBytes = encoded
+        val isNewTrack = artKey != cachedArtKey
+        val inlineArt = encodeAlbumArtThumbnail(metadata)
+        val artBytes: ByteArray? = when {
+            title.isBlank() -> {
+                cachedArtKey = ""
+                cachedArtBytes = null
+                loadingArtKey = ""
+                null
             }
-            cachedArtBytes
-        } else {
-            cachedArtBytes
+            inlineArt != null -> {
+                cachedArtKey = artKey
+                cachedArtBytes = inlineArt
+                loadingArtKey = ""
+                inlineArt
+            }
+            isNewTrack -> {
+                // Track changed and inline bitmap hasn't arrived yet: clear stale cover immediately
+                // and try fetching from ALBUM_ART_URI / ART_URI asynchronously.
+                cachedArtKey = artKey
+                cachedArtBytes = null
+                val artUri = extractAlbumArtUri(metadata)
+                if (!artUri.isNullOrBlank()) {
+                    fetchAlbumArtFromUriAsync(appContext, artKey, artUri, state, playerPackage)
+                }
+                null
+            }
+            cachedArtBytes == null -> {
+                val artUri = extractAlbumArtUri(metadata)
+                if (!artUri.isNullOrBlank() && loadingArtKey != artKey) {
+                    fetchAlbumArtFromUriAsync(appContext, artKey, artUri, state, playerPackage)
+                }
+                null
+            }
+            else -> cachedArtBytes
         }
 
         _playbackState.value = state
@@ -358,12 +390,24 @@ object MediaBridgeRepository {
         }
     }
 
+    private fun extractAlbumArtUri(metadata: MediaMetadata?): String? {
+        if (metadata == null) return null
+        return metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+            ?.takeIf { it.isNotBlank() }
+            ?: metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)
+                ?.takeIf { it.isNotBlank() }
+    }
+
     private fun encodeAlbumArtThumbnail(metadata: MediaMetadata?): ByteArray? {
         if (metadata == null) return null
+        // Intentionally skip METADATA_KEY_DISPLAY_ICON (often a monochrome app/placeholder icon).
         val rawBitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
-            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
             ?: return null
+        return compressAlbumArtBitmap(rawBitmap, recycleSource = false)
+    }
+
+    private fun compressAlbumArtBitmap(rawBitmap: Bitmap, recycleSource: Boolean): ByteArray? {
         return runCatching {
             val size = 320
             val scaled = if (rawBitmap.width > size || rawBitmap.height > size) {
@@ -374,9 +418,62 @@ object MediaBridgeRepository {
             val out = ByteArrayOutputStream()
             scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
             if (scaled !== rawBitmap) scaled.recycle()
+            if (recycleSource) rawBitmap.recycle()
             out.toByteArray()
         }.getOrNull()
     }
+
+    private fun fetchAlbumArtFromUriAsync(
+        appContext: Context,
+        artKey: String,
+        uriString: String,
+        state: MediaPlaybackState,
+        playerPackage: String
+    ) {
+        loadingArtKey = artKey
+        scope.launch {
+            val bytes = runCatching {
+                val bitmap: Bitmap? = when {
+                    uriString.startsWith("http://") || uriString.startsWith("https://") -> {
+                        val conn = (URL(uriString).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 5_000
+                            readTimeout = 5_000
+                            instanceFollowRedirects = true
+                        }
+                        try {
+                            if (conn.responseCode in 200..299) {
+                                conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                            } else {
+                                null
+                            }
+                        } finally {
+                            conn.disconnect()
+                        }
+                    }
+
+                    else -> {
+                        appContext.contentResolver.openInputStream(Uri.parse(uriString))?.use {
+                            BitmapFactory.decodeStream(it)
+                        }
+                    }
+                }
+                bitmap?.let { compressAlbumArtBitmap(it, recycleSource = true) }
+            }.onFailure { err ->
+                Log.w(TAG, "Failed to load album art from URI=$uriString", err)
+            }.getOrNull()
+
+            if (loadingArtKey == artKey) {
+                loadingArtKey = ""
+            }
+            if (bytes != null && cachedArtKey == artKey) {
+                cachedArtBytes = bytes
+                pushStateToWatch(appContext, _playbackState.value.ifEmptyFallback(state), playerPackage, bytes)
+            }
+        }
+    }
+
+    private fun MediaPlaybackState.ifEmptyFallback(fallback: MediaPlaybackState): MediaPlaybackState =
+        if (title.isNotBlank()) this else fallback
 
     fun pushStateToWatch(
         context: Context,

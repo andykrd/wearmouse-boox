@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import com.andykrd.booxturner.model.ControlMode
 import com.andykrd.booxturner.model.KeyPreset
 import com.andykrd.booxturner.model.MusicButtonAction
-import com.andykrd.booxturner.model.ScreenRotation
+import com.andykrd.booxturner.model.ReaderBackground
 import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.shared.AutoSleepTimeout
 import com.andykrd.booxturner.shared.MediaSource
@@ -26,7 +26,11 @@ class TurnerPreferences(context: Context) {
         val presetName = prefs.getString(KEY_KEY_PRESET, KeyPreset.VOLUME.name)
         val tapLayoutName = prefs.getString(KEY_TAP_LAYOUT, TapZoneLayout.LEFT_RIGHT.name)
         val sleepName = prefs.getString(KEY_AUTO_SLEEP, AutoSleepTimeout.MIN_15.name)
-        val rotationName = prefs.getString(KEY_SCREEN_ROTATION, ScreenRotation.DEG_0.name)
+        val backgroundName = prefs.getString(KEY_READER_BACKGROUND, null)
+        val legacyAlbumArt = prefs.getBoolean(KEY_ALBUM_ART_READER, true)
+        val resolvedBackground = backgroundName?.let { name ->
+            ReaderBackground.entries.firstOrNull { it.name == name }
+        } ?: if (legacyAlbumArt) ReaderBackground.ALBUM_ART else ReaderBackground.AMOLED_BLACK
         val musicActionName = prefs.getString(KEY_MUSIC_ACTION, MusicButtonAction.PHONE_PLAYER.name)
         return TurnerSettings(
             controlMode = ControlMode.entries.firstOrNull { it.name == modeName } ?: ControlMode.SWIPES,
@@ -38,9 +42,8 @@ class TurnerPreferences(context: Context) {
             keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true),
             autoSleepTimeout = AutoSleepTimeout.entries.firstOrNull { it.name == sleepName } ?: AutoSleepTimeout.MIN_15,
             dimScreen = prefs.getBoolean(KEY_DIM_SCREEN, false),
-            albumArtOnReader = prefs.getBoolean(KEY_ALBUM_ART_READER, true),
+            readerBackground = resolvedBackground,
             autoHideHud = prefs.getBoolean(KEY_AUTO_HIDE_HUD, true),
-            screenRotation = ScreenRotation.entries.firstOrNull { it.name == rotationName } ?: ScreenRotation.DEG_0,
             backButtonTurnsPage = prefs.getBoolean(KEY_BACK_BUTTON_NEXT, false),
             musicButtonAction = MusicButtonAction.entries.firstOrNull { it.name == musicActionName }
                 ?: MusicButtonAction.PHONE_PLAYER,
@@ -62,9 +65,8 @@ class TurnerPreferences(context: Context) {
             .putBoolean(KEY_KEEP_SCREEN_ON, updated.keepScreenOn)
             .putString(KEY_AUTO_SLEEP, updated.autoSleepTimeout.name)
             .putBoolean(KEY_DIM_SCREEN, updated.dimScreen)
-            .putBoolean(KEY_ALBUM_ART_READER, updated.albumArtOnReader)
+            .putString(KEY_READER_BACKGROUND, updated.readerBackground.name)
             .putBoolean(KEY_AUTO_HIDE_HUD, updated.autoHideHud)
-            .putString(KEY_SCREEN_ROTATION, updated.screenRotation.name)
             .putBoolean(KEY_BACK_BUTTON_NEXT, updated.backButtonTurnsPage)
             .putString(KEY_MUSIC_ACTION, updated.musicButtonAction.name)
             .putString(KEY_LAST_ADDRESS, updated.lastDeviceAddress)
@@ -84,8 +86,8 @@ class TurnerPreferences(context: Context) {
         private const val KEY_AUTO_SLEEP = "auto_sleep_timeout"
         private const val KEY_DIM_SCREEN = "dim_screen"
         private const val KEY_ALBUM_ART_READER = "album_art_reader"
+        private const val KEY_READER_BACKGROUND = "reader_background"
         private const val KEY_AUTO_HIDE_HUD = "auto_hide_hud"
-        private const val KEY_SCREEN_ROTATION = "screen_rotation"
         private const val KEY_BACK_BUTTON_NEXT = "back_button_turns_page"
         private const val KEY_MUSIC_ACTION = "music_button_action"
         private const val KEY_LAST_ADDRESS = "last_device_address"

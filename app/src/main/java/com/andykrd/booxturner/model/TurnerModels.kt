@@ -30,20 +30,15 @@ enum class MusicButtonAction(val label: String) {
     fun next(): MusicButtonAction = entries[(ordinal + 1) % entries.size]
 }
 
-enum class ScreenRotation(val degrees: Float, val label: String, val shortLabel: String) {
-    DEG_0(0f, "0° (Normal)", "0°"),
-    DEG_180(180f, "180° (Flipped)", "180°");
+enum class ReaderBackground(val label: String) {
+    ALBUM_ART("Album art"),
+    AMOLED_BLACK("AMOLED Black"),
+    MIDNIGHT_AURORA("Midnight Aurora"),
+    WARM_AMBER("Warm Reading"),
+    EMERALD_MIST("Emerald Mist"),
+    COSMIC_VIOLET("Cosmic Violet");
 
-    fun next(): ScreenRotation = entries[(ordinal + 1) % entries.size]
-
-    companion object {
-        /** Computes the next monotonic clockwise angle so 180° -> 0° animates +180° cleanly. */
-        fun nextClockwiseVisualDegrees(currentVisualDegrees: Float, target: ScreenRotation): Float {
-            val currentMod = ((currentVisualDegrees % 360f) + 360f) % 360f
-            val delta = ((target.degrees - currentMod) + 360f) % 360f
-            return currentVisualDegrees + delta
-        }
-    }
+    fun next(): ReaderBackground = entries[(ordinal + 1) % entries.size]
 }
 
 enum class PageDirection {
@@ -80,9 +75,8 @@ data class TurnerSettings(
     val keepScreenOn: Boolean = true,
     val autoSleepTimeout: AutoSleepTimeout = AutoSleepTimeout.MIN_15,
     val dimScreen: Boolean = false,
-    val albumArtOnReader: Boolean = true,
+    val readerBackground: ReaderBackground = ReaderBackground.ALBUM_ART,
     val autoHideHud: Boolean = true,
-    val screenRotation: ScreenRotation = ScreenRotation.DEG_0,
     val backButtonTurnsPage: Boolean = false,
     val musicButtonAction: MusicButtonAction = MusicButtonAction.PHONE_PLAYER,
     val lastDeviceAddress: String? = null,
@@ -160,13 +154,18 @@ object GestureClassifier {
         return if (dx < 0f) PageDirection.NEXT else PageDirection.PREVIOUS
     }
 
-    /** Upward vertical swipe reveals the auto-hidden Zen HUD controls. */
-    fun isRevealHudSwipe(dx: Float, dy: Float, thresholdPx: Float): Boolean =
-        dy <= -thresholdPx && abs(dy) > abs(dx)
-
-    /** Any vertical swipe (up or down) reveals the hidden Zen HUD — avoids Quick Settings conflict at 180°. */
-    fun isVerticalHudRevealSwipe(dx: Float, dy: Float, thresholdPx: Float): Boolean =
-        abs(dy) >= thresholdPx && abs(dy) > abs(dx)
+    /** Upward vertical swipe from the bottom handle zone reveals the auto-hidden Zen HUD controls. */
+    fun isRevealHudSwipe(
+        dx: Float,
+        dy: Float,
+        thresholdPx: Float,
+        startY: Float = Float.MAX_VALUE,
+        heightPx: Float = 0f,
+        bottomZoneStartFraction: Float = 0.60f
+    ): Boolean {
+        val inBottomZone = heightPx <= 0f || startY >= heightPx * bottomZoneStartFraction
+        return inBottomZone && dy <= -thresholdPx && abs(dy) > abs(dx)
+    }
 
     /** Downward vertical swipe dismisses the Zen HUD controls immediately. */
     fun isHideHudSwipe(dx: Float, dy: Float, thresholdPx: Float): Boolean =
@@ -182,7 +181,9 @@ object GestureClassifier {
 
     /**
      * Asymmetric tap zone layout for one-finger blind reading:
-     * - LEFT_RIGHT: Left 32% -> PREVIOUS, Right 68% -> NEXT
+     * - ALL_NEXT: Whole screen tap -> NEXT (use left-to-right swipe for PREVIOUS)
+     * - LEFT_RIGHT: Left 32% -> PREVIOUS, Right 68% -> NEXT (Right-hand)
+     * - RIGHT_LEFT: Left 68% -> NEXT, Right 32% -> PREVIOUS (Left-hand mirror)
      * - TOP_BOTTOM: Top 32% -> PREVIOUS, Bottom 68% -> NEXT
      */
     fun classifyTapZone(
@@ -193,9 +194,17 @@ object GestureClassifier {
         layout: TapZoneLayout = TapZoneLayout.LEFT_RIGHT,
         prevZoneFraction: Float = 0.32f
     ): PageDirection = when (layout) {
+        TapZoneLayout.ALL_NEXT -> PageDirection.NEXT
+
         TapZoneLayout.LEFT_RIGHT -> {
             if (widthPx <= 0f) PageDirection.NEXT
             else if (tapX < widthPx * prevZoneFraction) PageDirection.PREVIOUS
+            else PageDirection.NEXT
+        }
+
+        TapZoneLayout.RIGHT_LEFT -> {
+            if (widthPx <= 0f) PageDirection.NEXT
+            else if (tapX > widthPx * (1f - prevZoneFraction)) PageDirection.PREVIOUS
             else PageDirection.NEXT
         }
 

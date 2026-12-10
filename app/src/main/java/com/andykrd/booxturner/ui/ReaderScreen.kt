@@ -43,6 +43,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.layout.ContentScale
@@ -63,8 +65,8 @@ import com.andykrd.booxturner.model.ControlMode
 import com.andykrd.booxturner.model.GestureClassifier
 import com.andykrd.booxturner.model.KeyPreset
 import com.andykrd.booxturner.model.PageDirection
+import com.andykrd.booxturner.model.ReaderBackground
 import com.andykrd.booxturner.model.RotaryStepAccumulator
-import com.andykrd.booxturner.model.ScreenRotation
 import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.shared.TapZoneLayout
 import kotlinx.coroutines.delay
@@ -80,7 +82,7 @@ fun ReaderScreen(
     onTurnPage: (PageDirection) -> Boolean,
     onMediaPlayPause: () -> Unit,
     onMediaNextTrack: () -> Unit,
-    onRotateScreen: () -> Unit = {},
+    onCycleLayout: () -> Unit = {},
     onOpenDevices: () -> Unit,
     onOpenMedia: () -> Unit,
     onOpenSettings: () -> Unit
@@ -91,6 +93,17 @@ fun ReaderScreen(
 
     var hudVisible by remember { mutableStateOf(true) }
     var hudActivityTick by remember { mutableLongStateOf(0L) }
+    var prevLayout by remember { mutableStateOf(settings.tapZoneLayout) }
+    var layoutBadgeVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(settings.tapZoneLayout) {
+        if (settings.tapZoneLayout != prevLayout) {
+            prevLayout = settings.tapZoneLayout
+            layoutBadgeVisible = true
+            delay(850L)
+            layoutBadgeVisible = false
+        }
+    }
 
     LaunchedEffect(externalTurnEvent) {
         if (externalTurnEvent != null) {
@@ -137,6 +150,7 @@ fun ReaderScreen(
 
     val swipeThresholdPx = with(LocalDensity.current) { 38.dp.toPx() }
     val tapSlopPx = with(LocalDensity.current) { 18.dp.toPx() }
+    val topEdgeGuardPx = with(LocalDensity.current) { 16.dp.toPx() }
     val focusRequester = remember { FocusRequester() }
     val rotaryAccumulator = remember { RotaryStepAccumulator() }
 
@@ -187,30 +201,100 @@ fun ReaderScreen(
             .focusRequester(focusRequester)
             .focusable()
     ) {
-        if (settings.albumArtOnReader && isMediaPlaying && albumArtBitmap != null) {
-            Image(
-                bitmap = albumArtBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(6.dp)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.50f),
-                                Color.Black.copy(alpha = 0.62f),
-                                Color.Black.copy(alpha = 0.76f)
+        when (settings.readerBackground) {
+            ReaderBackground.ALBUM_ART -> {
+                if (isMediaPlaying && albumArtBitmap != null) {
+                    Image(
+                        bitmap = albumArtBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .blur(6.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 0.50f),
+                                        Color.Black.copy(alpha = 0.62f),
+                                        Color.Black.copy(alpha = 0.76f)
+                                    )
+                                )
+                            )
+                    )
+                }
+            }
+
+            ReaderBackground.AMOLED_BLACK -> Unit
+
+            ReaderBackground.MIDNIGHT_AURORA -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF0E294B),
+                                    Color(0xFF07162B),
+                                    Color(0xFF02060D)
+                                )
                             )
                         )
-                    )
-            )
+                )
+            }
+
+            ReaderBackground.WARM_AMBER -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF331D0C),
+                                    Color(0xFF170D05),
+                                    Color(0xFF050302)
+                                )
+                            )
+                        )
+                )
+            }
+
+            ReaderBackground.EMERALD_MIST -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF0C2E24),
+                                    Color(0xFF061712),
+                                    Color(0xFF020706)
+                                )
+                            )
+                        )
+                )
+            }
+
+            ReaderBackground.COSMIC_VIOLET -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF241545),
+                                    Color(0xFF100A22),
+                                    Color(0xFF04020A)
+                                )
+                            )
+                        )
+                )
+            }
         }
-        // Full-screen touch surface (beneath top/bottom pills & center rotate dial)
+        // Full-screen touch surface (beneath top/bottom pills & left layout switcher)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -243,7 +327,14 @@ fun ReaderScreen(
                             }
 
                             if (!swipeFired) {
-                                if (settings.autoHideHud && !hudVisible && GestureClassifier.isVerticalHudRevealSwipe(dx, dy, swipeThresholdPx)) {
+                                if (settings.autoHideHud && !hudVisible && GestureClassifier.isRevealHudSwipe(
+                                        dx = dx,
+                                        dy = dy,
+                                        thresholdPx = swipeThresholdPx,
+                                        startY = startPos.y,
+                                        heightPx = size.height.toFloat()
+                                    )
+                                ) {
                                     swipeFired = true
                                     change.consume()
                                     hudVisible = true
@@ -254,8 +345,8 @@ fun ReaderScreen(
                                     if (connectionState is ConnectionState.Connected) {
                                         hudVisible = false
                                     }
-                                } else if (!hudOverlayLock && swipesEnabled) {
-                                    val swipeDir = if (settings.autoHideHud) {
+                                } else if (!hudOverlayLock && (swipesEnabled || (tapsEnabled && settings.tapZoneLayout == TapZoneLayout.ALL_NEXT))) {
+                                    val swipeDir = if (settings.autoHideHud || !swipesEnabled) {
                                         GestureClassifier.classifyHorizontalSwipe(dx, dy, swipeThresholdPx)
                                     } else {
                                         GestureClassifier.classifySwipe(dx, dy, swipeThresholdPx)
@@ -273,13 +364,14 @@ fun ReaderScreen(
                             }
 
                             if (!change.pressed) {
-                                if (!swipeFired && maxDragDist <= tapSlopPx) {
+                                val isGenuineRelease = event.type == PointerEventType.Release && change.changedToUp()
+                                if (isGenuineRelease && !swipeFired && maxDragDist <= tapSlopPx) {
                                     if (hudOverlayLock) {
                                         // Tap on dimmed empty background dismisses HUD straight back to reading
                                         if (connectionState is ConnectionState.Connected) {
                                             hudVisible = false
                                         }
-                                    } else if (tapsEnabled) {
+                                    } else if (tapsEnabled && startPos.y >= topEdgeGuardPx) {
                                         val tapDir = GestureClassifier.classifyTapZone(
                                             tapX = startPos.x,
                                             widthPx = size.width.toFloat(),
@@ -304,81 +396,189 @@ fun ReaderScreen(
                     .alpha(pageSurfaceAlpha)
             ) {
                 // Subtle OLED border ring for directional feedback
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                if (showTapZones) {
-                    if (settings.tapZoneLayout == TapZoneLayout.TOP_BOTTOM) {
-                        val splitY = size.height * 0.34f
-                        drawLine(
-                            color = Color(0xFF1E2430),
-                            start = Offset(size.width * 0.22f, splitY),
-                            end = Offset(size.width * 0.78f, splitY),
-                            strokeWidth = 2f
-                        )
-                    } else {
-                        val splitX = size.width * 0.32f
-                        drawLine(
-                            color = Color(0xFF1E2430),
-                            start = Offset(splitX, size.height * 0.24f),
-                            end = Offset(splitX, size.height * 0.76f),
-                            strokeWidth = 2f
-                        )
-                    }
-                }
-                drawCircle(
-                    color = ringColor,
-                    radius = size.minDimension / 2f - 4f,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (flashActive) 5f else 2f)
-                )
-            }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (showTapZones) {
+                        when (settings.tapZoneLayout) {
+                            TapZoneLayout.ALL_NEXT -> Unit
 
-            // Center subtle visual guide
-            if (showTapZones && settings.tapZoneLayout == TapZoneLayout.TOP_BOTTOM) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(vertical = 36.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier.weight(0.28f),
-                        contentAlignment = Alignment.Center
+                            TapZoneLayout.TOP_BOTTOM -> {
+                                val splitY = size.height * 0.34f
+                                drawLine(
+                                    color = Color(0xFF1E2430),
+                                    start = Offset(size.width * 0.22f, splitY),
+                                    end = Offset(size.width * 0.78f, splitY),
+                                    strokeWidth = 2f
+                                )
+                            }
+
+                            TapZoneLayout.LEFT_RIGHT -> {
+                                val splitX = size.width * 0.32f
+                                drawLine(
+                                    color = Color(0xFF1E2430),
+                                    start = Offset(splitX, size.height * 0.24f),
+                                    end = Offset(splitX, size.height * 0.76f),
+                                    strokeWidth = 2f
+                                )
+                            }
+
+                            TapZoneLayout.RIGHT_LEFT -> {
+                                val splitX = size.width * 0.68f
+                                drawLine(
+                                    color = Color(0xFF1E2430),
+                                    start = Offset(splitX, size.height * 0.24f),
+                                    end = Offset(splitX, size.height * 0.76f),
+                                    strokeWidth = 2f
+                                )
+                            }
+                        }
+                    }
+                    drawCircle(
+                        color = ringColor,
+                        radius = size.minDimension / 2f - 4f,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (flashActive) 5f else 2f)
+                    )
+                }
+
+                // Center subtle visual guide
+                if (showTapZones && settings.tapZoneLayout == TapZoneLayout.ALL_NEXT) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = "Next",
+                            tint = if (flashActive && lastDirection == PageDirection.NEXT) {
+                                Color(0xFF38BDF8)
+                            } else {
+                                Color(0xFF64748B)
+                            },
+                            modifier = Modifier.size(38.dp)
+                        )
                         Text(
-                            text = "PREV",
+                            text = "NEXT",
+                            color = if (flashActive && lastDirection == PageDirection.NEXT) {
+                                Color(0xFF38BDF8)
+                            } else {
+                                Color(0xFF64748B)
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.2.sp
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "SWIPE → PREV",
                             color = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
                                 Color(0xFFFBBF24)
                             } else {
                                 Color(0xFF475569)
                             },
-                            fontSize = 10.sp,
+                            fontSize = 8.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
-                    Box(
-                        modifier = Modifier.weight(0.72f),
-                        contentAlignment = Alignment.Center
+                } else if (showTapZones && settings.tapZoneLayout == TapZoneLayout.TOP_BOTTOM) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = 36.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_chevron_right),
-                                contentDescription = "Next",
-                                tint = if (flashActive && lastDirection == PageDirection.NEXT) {
-                                    Color(0xFF38BDF8)
-                                } else {
-                                    Color(0xFF64748B)
-                                },
-                                modifier = Modifier.size(36.dp)
-                            )
+                        Box(
+                            modifier = Modifier.weight(0.28f),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else "NEXT",
-                                color = Color(0xFF64748B),
+                                text = "PREV",
+                                color = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
+                                    Color(0xFFFBBF24)
+                                } else {
+                                    Color(0xFF475569)
+                                },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium
                             )
                         }
+                        Box(
+                            modifier = Modifier.weight(0.72f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_chevron_right),
+                                    contentDescription = "Next",
+                                    tint = if (flashActive && lastDirection == PageDirection.NEXT) {
+                                        Color(0xFF38BDF8)
+                                    } else {
+                                        Color(0xFF64748B)
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Text(
+                                    text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else "NEXT",
+                                    color = Color(0xFF64748B),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                     }
-                }
-            } else if (showTapZones) {
+                } else if (showTapZones && settings.tapZoneLayout == TapZoneLayout.RIGHT_LEFT) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(0.68f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_chevron_right),
+                                    contentDescription = "Next",
+                                    tint = if (flashActive && lastDirection == PageDirection.NEXT) {
+                                        Color(0xFF38BDF8)
+                                    } else {
+                                        Color(0xFF64748B)
+                                    },
+                                    modifier = Modifier.size(38.dp)
+                                )
+                                Text(
+                                    text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else "NEXT",
+                                    color = Color(0xFF64748B),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier.weight(0.32f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_chevron_left),
+                                    contentDescription = "Previous",
+                                    tint = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
+                                        Color(0xFFFBBF24)
+                                    } else {
+                                        Color(0xFF475569)
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                )
+                                Text(
+                                    text = "PREV",
+                                    color = Color(0xFF475569),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                } else if (showTapZones) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -489,17 +689,12 @@ fun ReaderScreen(
             ConnectionState.Disconnected -> Color(0xFF64748B) to "Connect"
         }
 
-        // Minimal Zen indicators when HUD is auto-hidden.
-        // At 180°, swap handle to visual TopCenter (= physical bottom edge, away from Quick Settings shade).
+        // Minimal Zen indicators when HUD is auto-hidden (subtle top dot + bottom swipe-up handle)
         if (hudAlpha < 0.35f) {
-            val handleAtTop = settings.screenRotation == ScreenRotation.DEG_180
             Box(
                 modifier = Modifier
-                    .align(if (handleAtTop) Alignment.BottomCenter else Alignment.TopCenter)
-                    .padding(
-                        top = if (handleAtTop) 0.dp else 12.dp,
-                        bottom = if (handleAtTop) 12.dp else 0.dp
-                    )
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
                     .alpha(1f - hudAlpha)
                     .size(6.dp)
                     .clip(CircleShape)
@@ -507,11 +702,8 @@ fun ReaderScreen(
             )
             Box(
                 modifier = Modifier
-                    .align(if (handleAtTop) Alignment.TopCenter else Alignment.BottomCenter)
-                    .padding(
-                        top = if (handleAtTop) 11.dp else 0.dp,
-                        bottom = if (handleAtTop) 0.dp else 11.dp
-                    )
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 11.dp)
                     .alpha(1f - hudAlpha)
                     .width(28.dp)
                     .height(3.dp)
@@ -605,41 +797,33 @@ fun ReaderScreen(
                 }
             }
 
-            // Center stationary Rotate & Lock dial (only in Zen HUD overlay mode when page turns are locked)
-            if (settings.autoHideHud) {
-                val isCustomRotation = settings.screenRotation != ScreenRotation.DEG_0
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .alpha(hudAlpha)
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xE6111827))
-                        .border(
-                            width = 1.5.dp,
-                            color = if (isCustomRotation) Color(0xFF38BDF8) else Color(0xFF334155),
-                            shape = CircleShape
-                        )
-                        .clickable(enabled = hudOverlayLock) {
-                            hudActivityTick++
-                            onRotateScreen()
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_rotate_right),
-                        contentDescription = "Rotate screen",
-                        tint = if (isCustomRotation) Color(0xFF38BDF8) else Color(0xFFCBD5E1),
-                        modifier = Modifier.size(20.dp)
+            // Middle-left (9 o'clock): Quick Layout Switcher [All Next -> Right-hand -> Left-hand]
+            // Center of screen stays 100% empty so swipe-down to close HUD never hits a button.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 10.dp)
+                    .alpha(hudAlpha)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF11151E))
+                    .border(
+                        width = 1.dp,
+                        color = Color(0xFF38BDF8).copy(alpha = 0.55f),
+                        shape = CircleShape
                     )
-                    Text(
-                        text = settings.screenRotation.shortLabel,
-                        color = if (isCustomRotation) Color(0xFF38BDF8) else Color(0xFF94A3B8),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    .clickable(enabled = hudInteractive) {
+                        hudActivityTick++
+                        onCycleLayout()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_layout),
+                    contentDescription = "Switch layout",
+                    tint = Color(0xFF38BDF8),
+                    modifier = Modifier.size(17.dp)
+                )
             }
 
             // Bottom Arc: Clean Quick [Play/Pause] + [Next Track ⏭]
@@ -695,6 +879,33 @@ fun ReaderScreen(
                         modifier = Modifier.size(19.dp)
                     )
                 }
+            }
+        }
+
+        // Brief non-interactive badge confirming the newly selected layout
+        if (layoutBadgeVisible) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xE60B1120))
+                    .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.7f), RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_layout),
+                    contentDescription = null,
+                    tint = Color(0xFF38BDF8),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = settings.tapZoneLayout.shortLabel,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

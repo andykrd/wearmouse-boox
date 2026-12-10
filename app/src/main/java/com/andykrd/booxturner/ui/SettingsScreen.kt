@@ -45,6 +45,7 @@ fun SettingsScreen(
     onOpenDevices: () -> Unit,
     onOpenMedia: () -> Unit,
     onOpenWatchOrientation: () -> Unit = {},
+    onOpenButtonsSettings: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val listState = rememberScalingLazyListState()
@@ -90,11 +91,11 @@ fun SettingsScreen(
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        onUpdateSettings { it.copy(screenRotation = it.screenRotation.next()) }
+                        onUpdateSettings { it.copy(tapZoneLayout = it.tapZoneLayout.next()) }
                     },
-                    label = { Text("Screen rotation", fontWeight = FontWeight.Medium) },
-                    secondaryLabel = { Text(settings.screenRotation.label, color = Color(0xFF38BDF8)) },
-                    icon = { Icon(painterResource(R.drawable.ic_rotate_right), contentDescription = null) },
+                    label = { Text("Tap layout", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = { Text(settings.tapZoneLayout.label, color = Color(0xFF38BDF8)) },
+                    icon = { Icon(painterResource(R.drawable.ic_layout), contentDescription = null) },
                     colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
                 )
             }
@@ -106,19 +107,6 @@ fun SettingsScreen(
                     label = { Text("Watch orientation", fontWeight = FontWeight.Medium) },
                     secondaryLabel = { Text("System wrist & shade", color = Color(0xFF94A3B8)) },
                     icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
-                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
-                )
-            }
-
-            item {
-                Chip(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        onUpdateSettings { it.copy(tapZoneLayout = it.tapZoneLayout.next()) }
-                    },
-                    label = { Text("Tap zones", fontWeight = FontWeight.Medium) },
-                    secondaryLabel = { Text(settings.tapZoneLayout.label, color = Color(0xFF38BDF8)) },
-                    icon = { Icon(painterResource(R.drawable.ic_touch), contentDescription = null) },
                     colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
                 )
             }
@@ -202,12 +190,23 @@ fun SettingsScreen(
                         onUpdateSettings { it.copy(backButtonTurnsPage = checked) }
                     },
                     label = { Text("Back button") },
-                    secondaryLabel = { Text("Press for Next page") },
+                    secondaryLabel = { Text("Next page (set Back=Prev)") },
                     toggleControl = { Switch(checked = settings.backButtonTurnsPage) },
                     colors = ToggleChipDefaults.toggleChipColors(
                         uncheckedStartBackgroundColor = Color(0xFF111827),
                         uncheckedEndBackgroundColor = Color(0xFF111827)
                     )
+                )
+            }
+
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenButtonsSettings,
+                    label = { Text("Buttons & gestures", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = { Text("System Back key setup", color = Color(0xFF94A3B8)) },
+                    icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
                 )
             }
 
@@ -274,19 +273,15 @@ fun SettingsScreen(
             }
 
             item {
-                ToggleChip(
+                Chip(
                     modifier = Modifier.fillMaxWidth(),
-                    checked = settings.albumArtOnReader,
-                    onCheckedChange = { checked ->
-                        onUpdateSettings { it.copy(albumArtOnReader = checked) }
+                    onClick = {
+                        onUpdateSettings { it.copy(readerBackground = it.readerBackground.next()) }
                     },
-                    label = { Text("Album art bg") },
-                    secondaryLabel = { Text("Blur cover on reader") },
-                    toggleControl = { Switch(checked = settings.albumArtOnReader) },
-                    colors = ToggleChipDefaults.toggleChipColors(
-                        uncheckedStartBackgroundColor = Color(0xFF111827),
-                        uncheckedEndBackgroundColor = Color(0xFF111827)
-                    )
+                    label = { Text("Background", fontWeight = FontWeight.Medium) },
+                    secondaryLabel = { Text(settings.readerBackground.label, color = Color(0xFF38BDF8)) },
+                    icon = { Icon(painterResource(R.drawable.ic_visibility), contentDescription = null) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
                 )
             }
 
