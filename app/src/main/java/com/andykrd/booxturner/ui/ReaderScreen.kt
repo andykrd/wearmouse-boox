@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -78,6 +79,8 @@ fun ReaderScreen(
     connectionState: ConnectionState,
     settings: TurnerSettings,
     isMediaPlaying: Boolean = false,
+    mediaTitle: String = "",
+    mediaArtist: String = "",
     albumArtBytes: ByteArray? = null,
     externalTurnEvent: Pair<Long, PageDirection>? = null,
     onTurnPage: (PageDirection) -> Boolean,
@@ -94,6 +97,7 @@ fun ReaderScreen(
 
     var hudVisible by remember { mutableStateOf(true) }
     var hudActivityTick by remember { mutableLongStateOf(0L) }
+    var stealthBlackoutActive by remember { mutableStateOf(false) }
     var prevLayout by remember { mutableStateOf(settings.tapZoneLayout) }
     var layoutBadgeVisible by remember { mutableStateOf(false) }
 
@@ -133,6 +137,16 @@ fun ReaderScreen(
         }
     }
 
+    // OLED Stealth Blackout: fade background & NEXT guide to pure #000000 after 12s in Zen mode
+    LaunchedEffect(settings.autoHideHud, settings.stealthBlackout, hudVisible, connectionState) {
+        if (!settings.autoHideHud || !settings.stealthBlackout || hudVisible || connectionState !is ConnectionState.Connected) {
+            stealthBlackoutActive = false
+            return@LaunchedEffect
+        }
+        delay(12_000L)
+        stealthBlackoutActive = true
+    }
+
     val hudAlpha by animateFloatAsState(
         targetValue = if (hudVisible || !settings.autoHideHud) 1f else 0f,
         animationSpec = tween(durationMillis = 280),
@@ -143,9 +157,20 @@ fun ReaderScreen(
         autoHideHud = settings.autoHideHud,
         hudVisible = hudVisible
     )
+    val showHudNowPlaying = hudOverlayLock && mediaTitle.isNotBlank()
+    val backgroundAlpha by animateFloatAsState(
+        targetValue = if (stealthBlackoutActive) 0f else 1f,
+        animationSpec = tween(durationMillis = 600),
+        label = "stealthBgFade"
+    )
     val pageSurfaceAlpha by animateFloatAsState(
-        targetValue = if (hudOverlayLock) 0.26f else 1f,
-        animationSpec = tween(durationMillis = 240),
+        targetValue = when {
+            stealthBlackoutActive -> 0f
+            showHudNowPlaying -> 0f
+            hudOverlayLock -> 0.26f
+            else -> 1f
+        },
+        animationSpec = tween(durationMillis = if (stealthBlackoutActive) 600 else 240),
         label = "pageSurfaceGreyout"
     )
 
@@ -202,97 +227,105 @@ fun ReaderScreen(
             .focusRequester(focusRequester)
             .focusable()
     ) {
-        when (settings.readerBackground) {
-            ReaderBackground.ALBUM_ART -> {
-                if (isMediaPlaying && albumArtBitmap != null) {
-                    Image(
-                        bitmap = albumArtBitmap,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .blur(6.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = 0.50f),
-                                        Color.Black.copy(alpha = 0.62f),
-                                        Color.Black.copy(alpha = 0.76f)
+        if (backgroundAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(backgroundAlpha)
+            ) {
+                when (settings.readerBackground) {
+                    ReaderBackground.ALBUM_ART -> {
+                        if (isMediaPlaying && albumArtBitmap != null) {
+                            Image(
+                                bitmap = albumArtBitmap,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .blur(6.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = listOf(
+                                                Color.Black.copy(alpha = 0.50f),
+                                                Color.Black.copy(alpha = 0.62f),
+                                                Color.Black.copy(alpha = 0.76f)
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                    }
+
+                    ReaderBackground.AMOLED_BLACK -> Unit
+
+                    ReaderBackground.MIDNIGHT_AURORA -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            Color(0xFF174986),
+                                            Color(0xFF0A2447),
+                                            Color(0xFF030812)
+                                        )
                                     )
                                 )
-                            )
-                    )
+                        )
+                    }
+
+                    ReaderBackground.WARM_AMBER -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            Color(0xFF633512),
+                                            Color(0xFF2B1608),
+                                            Color(0xFF080402)
+                                        )
+                                    )
+                                )
+                        )
+                    }
+
+                    ReaderBackground.EMERALD_MIST -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            Color(0xFF115942),
+                                            Color(0xFF082B20),
+                                            Color(0xFF020A07)
+                                        )
+                                    )
+                                )
+                        )
+                    }
+
+                    ReaderBackground.COSMIC_VIOLET -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            Color(0xFF422282),
+                                            Color(0xFF1D103D),
+                                            Color(0xFF05020D)
+                                        )
+                                    )
+                                )
+                        )
+                    }
                 }
-            }
-
-            ReaderBackground.AMOLED_BLACK -> Unit
-
-            ReaderBackground.MIDNIGHT_AURORA -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF174986),
-                                    Color(0xFF0A2447),
-                                    Color(0xFF030812)
-                                )
-                            )
-                        )
-                )
-            }
-
-            ReaderBackground.WARM_AMBER -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF633512),
-                                    Color(0xFF2B1608),
-                                    Color(0xFF080402)
-                                )
-                            )
-                        )
-                )
-            }
-
-            ReaderBackground.EMERALD_MIST -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF115942),
-                                    Color(0xFF082B20),
-                                    Color(0xFF020A07)
-                                )
-                            )
-                        )
-                )
-            }
-
-            ReaderBackground.COSMIC_VIOLET -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF422282),
-                                    Color(0xFF1D103D),
-                                    Color(0xFF05020D)
-                                )
-                            )
-                        )
-                )
             }
         }
         val latestSettings by rememberUpdatedState(settings)
@@ -316,9 +349,20 @@ fun ReaderScreen(
                         val downTimeMs = down.uptimeMillis
                         var maxDragDist = 0f
                         var swipeFired = false
+                        var multiTouchCancelled = false
 
                         while (true) {
                             val event = awaitPointerEvent()
+                            if (event.changes.count { it.pressed } >= 2) {
+                                multiTouchCancelled = true
+                            }
+                            if (multiTouchCancelled) {
+                                event.changes.forEach { it.consume() }
+                                if (event.changes.none { it.pressed }) {
+                                    break
+                                }
+                                continue
+                            }
                             val change = event.changes.firstOrNull { it.id == down.id }
                                 ?: event.changes.firstOrNull()
                                 ?: break
@@ -740,8 +784,11 @@ fun ReaderScreen(
             ConnectionState.Disconnected -> Color(0xFF64748B) to "Connect"
         }
 
-        // Minimal Zen indicators when HUD is auto-hidden (subtle top dot + bottom swipe-up handle)
+        // Minimal Zen indicators when HUD is auto-hidden (subtle top dot + bottom swipe-up handle).
+        // In OLED Stealth Blackout, dim them further to ~22% so orientation & BT status stay visible with zero glare.
         if (hudAlpha < 0.35f) {
+            val dotVisibility = if (stealthBlackoutActive) 0.22f else 0.70f
+            val handleVisibility = if (stealthBlackoutActive) 0.22f else 0.55f
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -749,7 +796,7 @@ fun ReaderScreen(
                     .alpha(1f - hudAlpha)
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(dotColor.copy(alpha = 0.7f))
+                    .background(dotColor.copy(alpha = dotVisibility))
             )
             Box(
                 modifier = Modifier
@@ -759,7 +806,7 @@ fun ReaderScreen(
                     .width(28.dp)
                     .height(3.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF64748B).copy(alpha = 0.55f))
+                    .background(Color(0xFF64748B).copy(alpha = handleVisibility))
             )
         }
 
@@ -845,6 +892,39 @@ fun ReaderScreen(
                         tint = if (isMediaPlaying) Color(0xFF1DB954) else Color(0xFF94A3B8),
                         modifier = Modifier.size(16.dp)
                     )
+                }
+            }
+
+            // Center Now-Playing readout in HUD (non-interactive, replaces dimmed NEXT when music is active;
+            // swipe-down and center tap still pass straight through to dismiss HUD).
+            if (showHudNowPlaying && !layoutBadgeVisible) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 48.dp)
+                        .alpha(hudAlpha),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = mediaTitle,
+                        color = Color(0xFFF1F5F9),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (mediaArtist.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = mediaArtist,
+                            color = Color(0xFF94A3B8),
+                            fontSize = 10.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 

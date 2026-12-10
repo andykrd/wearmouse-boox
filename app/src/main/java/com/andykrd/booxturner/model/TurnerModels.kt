@@ -86,6 +86,7 @@ data class TurnerSettings(
     val dimScreen: Boolean = false,
     val readerBackground: ReaderBackground = ReaderBackground.ALBUM_ART,
     val autoHideHud: Boolean = true,
+    val stealthBlackout: Boolean = true,
     val backButtonMode: BackButtonMode = BackButtonMode.OFF,
     val musicButtonAction: MusicButtonAction = MusicButtonAction.PHONE_PLAYER,
     val lastDeviceAddress: String? = null,

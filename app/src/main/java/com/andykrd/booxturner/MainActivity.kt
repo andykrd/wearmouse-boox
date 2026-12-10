@@ -331,6 +331,8 @@ class MainActivity : ComponentActivity() {
                 connectionState = hidState.connectionState,
                 settings = settings,
                 isMediaPlaying = playbackState.isPlaying,
+                mediaTitle = playbackState.title,
+                mediaArtist = playbackState.artist,
                 albumArtBytes = albumArtBytes,
                 externalTurnEvent = externalTurnEvent,
                 onTurnPage = handleTurnPage,

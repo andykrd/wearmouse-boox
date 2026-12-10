@@ -282,7 +282,10 @@ object MediaBridgeRepository {
                 if (controller != null && controllerHasActiveState) {
                     controller.transportControls.skipToNext()
                 } else {
-                    dispatchMediaKey(audioManager, KeyEvent.KEYCODE_MEDIA_NEXT)
+                    // Do NOT fall back to AudioManager.dispatchMediaKeyEvent here: when Spotify
+                    // drops its local MediaSession during Chromecast casting, a raw media key
+                    // wakes Spotify locally and hijacks playback from the Cast speaker to the phone.
+                    Log.d(TAG, "Skipping NEXT: no active MediaSession (avoiding Chromecast hijack)")
                     scheduleWakeRefresh(appContext)
                 }
             }
@@ -291,7 +294,7 @@ object MediaBridgeRepository {
                 if (controller != null && controllerHasActiveState) {
                     controller.transportControls.skipToPrevious()
                 } else {
-                    dispatchMediaKey(audioManager, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                    Log.d(TAG, "Skipping PREVIOUS: no active MediaSession (avoiding Chromecast hijack)")
                     scheduleWakeRefresh(appContext)
                 }
             }

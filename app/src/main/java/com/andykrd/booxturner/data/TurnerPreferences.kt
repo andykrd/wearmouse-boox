@@ -50,6 +50,7 @@ class TurnerPreferences(context: Context) {
             dimScreen = prefs.getBoolean(KEY_DIM_SCREEN, false),
             readerBackground = resolvedBackground,
             autoHideHud = prefs.getBoolean(KEY_AUTO_HIDE_HUD, true),
+            stealthBlackout = prefs.getBoolean(KEY_STEALTH_BLACKOUT, true),
             backButtonMode = resolvedBackMode,
             musicButtonAction = MusicButtonAction.entries.firstOrNull { it.name == musicActionName }
                 ?: MusicButtonAction.PHONE_PLAYER,
@@ -73,6 +74,7 @@ class TurnerPreferences(context: Context) {
             .putBoolean(KEY_DIM_SCREEN, updated.dimScreen)
             .putString(KEY_READER_BACKGROUND, updated.readerBackground.name)
             .putBoolean(KEY_AUTO_HIDE_HUD, updated.autoHideHud)
+            .putBoolean(KEY_STEALTH_BLACKOUT, updated.stealthBlackout)
             .putString(KEY_BACK_BUTTON_MODE, updated.backButtonMode.name)
             .putString(KEY_MUSIC_ACTION, updated.musicButtonAction.name)
             .putString(KEY_LAST_ADDRESS, updated.lastDeviceAddress)
@@ -94,6 +96,7 @@ class TurnerPreferences(context: Context) {
         private const val KEY_ALBUM_ART_READER = "album_art_reader"
         private const val KEY_READER_BACKGROUND = "reader_background"
         private const val KEY_AUTO_HIDE_HUD = "auto_hide_hud"
+        private const val KEY_STEALTH_BLACKOUT = "stealth_blackout"
         private const val KEY_BACK_BUTTON_NEXT = "back_button_turns_page"
         private const val KEY_BACK_BUTTON_MODE = "back_button_mode"
         private const val KEY_MUSIC_ACTION = "music_button_action"

@@ -1,0 +1,18 @@
+# Boox Turner — Backlog & Release Queue
+
+## Shipped in `v0.9.15-beta`
+1. **2nd-finger / palm cancel for resting-finger lift** (`ReaderScreen.kt`): touching a second finger (or covering with palm) while resting cancels the pending lift-to-turn so you can walk away mid-page without turning a page.
+2. **Stop `Next`/`Prev` from hijacking Chromecast onto phone speakers** (`mobile/.../MediaBridgeRepository.kt`): removed the `AudioManager.dispatchMediaKeyEvent` fallback for `NEXT`/`PREVIOUS` when no active phone `MediaSession` exists.
+3. **OLED Stealth Blackout** (`ReaderScreen.kt`, `SettingsScreen.kt`, `TurnerPreferences.kt`): toggleable `Stealth black` (default ON) — after 12s in Zen mode, smoothly fades `> NEXT`, ring, and background/album art to pure `#000000`, keeping only a faint (~22%) top status dot + bottom grab handle so orientation and BT status stay visible with zero glare or burn-in.
+4. **HUD Center Now-Playing Title & Artist** (`ReaderScreen.kt`, `MainActivity.kt`): when HUD is open and a track is active, replaces the dimmed center `> NEXT` with a clean non-interactive `Title / Artist` readout (swipe-down and center tap still dismiss HUD immediately).
+
+---
+
+## Backlog (Next Milestones / `v1.0.0+`)
+- **Spotify Web API integration (Chromecast / Spotify Connect + Reading Playlist save):**
+  - Re-expose the already-built PKCE auth card (`PhoneSpotifyAuthHelper.kt`) in Phone Companion and wire `SpotifyConnectClient.kt` on Watch as an automatic fallback whenever `MediaSession` on the phone sleeps during Chromecast casting (~200ms cloud `Next`/`Pause` + always-fresh album art even with phone screen off).
+  - Add a **right-middle (`3:00`) `[+]` / `[♥]` button in HUD** to save the currently playing track straight into Liked Songs or a user-selected **Reading Playlist** configured in Settings (`PUT /v1/me/tracks` or `POST /v1/playlists/{id}/tracks`).
+- **Release `v1.0.0` prep:**
+  - Clean `README.md` with setup instructions (Boox Go 7 / Kindle / Kobo / other e-readers + Wear OS watches), screenshots, and signed release APK builds.
+- **Separate future project in `Projects/Android/` (keep out of Boox Turner):**
+  - Standalone Wear OS quick voice-note recorder → Whisper/transcription → Obsidian vault.

@@ -287,6 +287,23 @@ fun SettingsScreen(
             }
 
             item {
+                ToggleChip(
+                    modifier = Modifier.fillMaxWidth(),
+                    checked = settings.stealthBlackout,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(stealthBlackout = checked) }
+                    },
+                    label = { Text("Stealth black") },
+                    secondaryLabel = { Text("Fade to OLED black (12s)") },
+                    toggleControl = { Switch(checked = settings.stealthBlackout) },
+                    colors = ToggleChipDefaults.toggleChipColors(
+                        uncheckedStartBackgroundColor = Color(0xFF111827),
+                        uncheckedEndBackgroundColor = Color(0xFF111827)
+                    )
+                )
+            }
+
+            item {
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
