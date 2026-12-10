@@ -64,8 +64,8 @@ data class TurnerSettings(
     val keepScreenOn: Boolean = true,
     val autoSleepTimeout: AutoSleepTimeout = AutoSleepTimeout.MIN_15,
     val dimScreen: Boolean = false,
+    val albumArtOnReader: Boolean = true,
     val musicButtonAction: MusicButtonAction = MusicButtonAction.PHONE_PLAYER,
-    val mediaSource: MediaSource = MediaSource.PHONE,
     val lastDeviceAddress: String? = null,
     val lastDeviceName: String? = null
 )

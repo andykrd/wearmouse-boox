@@ -26,7 +26,6 @@ class TurnerPreferences(context: Context) {
         val tapLayoutName = prefs.getString(KEY_TAP_LAYOUT, TapZoneLayout.LEFT_RIGHT.name)
         val sleepName = prefs.getString(KEY_AUTO_SLEEP, AutoSleepTimeout.MIN_15.name)
         val musicActionName = prefs.getString(KEY_MUSIC_ACTION, MusicButtonAction.PHONE_PLAYER.name)
-        val sourceName = prefs.getString(KEY_MEDIA_SOURCE, MediaSource.PHONE.name)
         return TurnerSettings(
             controlMode = ControlMode.entries.firstOrNull { it.name == modeName } ?: ControlMode.SWIPES,
             keyPreset = KeyPreset.entries.firstOrNull { it.name == presetName } ?: KeyPreset.VOLUME,
@@ -37,9 +36,9 @@ class TurnerPreferences(context: Context) {
             keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true),
             autoSleepTimeout = AutoSleepTimeout.entries.firstOrNull { it.name == sleepName } ?: AutoSleepTimeout.MIN_15,
             dimScreen = prefs.getBoolean(KEY_DIM_SCREEN, false),
+            albumArtOnReader = prefs.getBoolean(KEY_ALBUM_ART_READER, true),
             musicButtonAction = MusicButtonAction.entries.firstOrNull { it.name == musicActionName }
                 ?: MusicButtonAction.PHONE_PLAYER,
-            mediaSource = MediaSource.entries.firstOrNull { it.name == sourceName } ?: MediaSource.PHONE,
             lastDeviceAddress = prefs.getString(KEY_LAST_ADDRESS, null),
             lastDeviceName = prefs.getString(KEY_LAST_NAME, null)
         )
@@ -58,8 +57,8 @@ class TurnerPreferences(context: Context) {
             .putBoolean(KEY_KEEP_SCREEN_ON, updated.keepScreenOn)
             .putString(KEY_AUTO_SLEEP, updated.autoSleepTimeout.name)
             .putBoolean(KEY_DIM_SCREEN, updated.dimScreen)
+            .putBoolean(KEY_ALBUM_ART_READER, updated.albumArtOnReader)
             .putString(KEY_MUSIC_ACTION, updated.musicButtonAction.name)
-            .putString(KEY_MEDIA_SOURCE, updated.mediaSource.name)
             .putString(KEY_LAST_ADDRESS, updated.lastDeviceAddress)
             .putString(KEY_LAST_NAME, updated.lastDeviceName)
             .apply()
@@ -76,8 +75,8 @@ class TurnerPreferences(context: Context) {
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_AUTO_SLEEP = "auto_sleep_timeout"
         private const val KEY_DIM_SCREEN = "dim_screen"
+        private const val KEY_ALBUM_ART_READER = "album_art_reader"
         private const val KEY_MUSIC_ACTION = "music_button_action"
-        private const val KEY_MEDIA_SOURCE = "media_source"
         private const val KEY_LAST_ADDRESS = "last_device_address"
         private const val KEY_LAST_NAME = "last_device_name"
     }

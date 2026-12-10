@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
         profileStore = DeviceProfileStore(this)
         hapticHelper = HapticHelper(this)
         mediaCoordinator = WatchMediaCoordinator(this)
-        mediaCoordinator.start(preferences.settings.value.mediaSource)
+        mediaCoordinator.start()
 
         hidManager = HidDeviceManager(this) { address, name ->
             onBluetoothDeviceConnected(address, name)
@@ -190,16 +190,8 @@ class MainActivity : ComponentActivity() {
         val settings by preferences.settings.collectAsStateWithLifecycle()
         val hidState by hidManager.state.collectAsStateWithLifecycle()
         val playbackState by mediaCoordinator.playbackState.collectAsStateWithLifecycle()
-        val activeMediaSource by mediaCoordinator.activeSource.collectAsStateWithLifecycle()
         val isPhoneReachable by mediaCoordinator.isPhoneReachable.collectAsStateWithLifecycle()
         val albumArtBytes by mediaCoordinator.albumArtBytes.collectAsStateWithLifecycle()
-        val isSpotifyConfigured by mediaCoordinator.isSpotifyConfigured.collectAsStateWithLifecycle()
-        val spotifyDevices by mediaCoordinator.spotifyDevices.collectAsStateWithLifecycle()
-
-        // Keep WearMediaCoordinator synced with selected source preference
-        LaunchedEffect(settings.mediaSource) {
-            mediaCoordinator.setSource(settings.mediaSource)
-        }
 
         // Keep screen on (with auto-sleep inactivity timeout) & night dim brightness on Reader screen
         LaunchedEffect(
@@ -285,6 +277,7 @@ class MainActivity : ComponentActivity() {
                 connectionState = hidState.connectionState,
                 settings = settings,
                 isMediaPlaying = playbackState.isPlaying,
+                albumArtBytes = albumArtBytes,
                 onTurnPage = handleTurnPage,
                 onMediaPlayPause = {
                     autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
@@ -365,21 +358,11 @@ class MainActivity : ComponentActivity() {
                         AppScreen.MEDIA -> MediaScreen(
                             playbackState = playbackState,
                             albumArtBytes = albumArtBytes,
-                            activeSource = activeMediaSource,
                             isPhoneReachable = isPhoneReachable,
-                            isSpotifyConfigured = isSpotifyConfigured,
-                            spotifyDevices = spotifyDevices,
-                            onToggleSource = {
-                                updateSettingsAndProfile { it.copy(mediaSource = it.mediaSource.next()) }
-                            },
                             onOpenNativeSpotify = { launchNativeSpotify() },
                             onCommand = { cmd ->
                                 autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
                                 mediaCoordinator.sendCommand(cmd)
-                            },
-                            onRefreshDevices = { mediaCoordinator.refreshSpotifyDevices() },
-                            onSelectSpotifyDevice = { deviceId ->
-                                mediaCoordinator.transferToSpotifyDevice(deviceId)
                             },
                             onBack = { currentScreen = AppScreen.READER }
                         )

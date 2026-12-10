@@ -230,6 +230,23 @@ fun SettingsScreen(
             }
 
             item {
+                ToggleChip(
+                    modifier = Modifier.fillMaxWidth(),
+                    checked = settings.albumArtOnReader,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(albumArtOnReader = checked) }
+                    },
+                    label = { Text("Album art bg") },
+                    secondaryLabel = { Text("Blur cover on reader") },
+                    toggleControl = { Switch(checked = settings.albumArtOnReader) },
+                    colors = ToggleChipDefaults.toggleChipColors(
+                        uncheckedStartBackgroundColor = Color(0xFF111827),
+                        uncheckedEndBackgroundColor = Color(0xFF111827)
+                    )
+                )
+            }
+
+            item {
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {

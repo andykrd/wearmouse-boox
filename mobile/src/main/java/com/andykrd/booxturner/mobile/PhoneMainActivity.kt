@@ -270,13 +270,6 @@ private fun CompanionScreen(
                 onMediaCommand = onMediaCommand
             )
 
-            SpotifySyncCard(
-                initialClientId = initialSpotifyClientId,
-                syncState = spotifySyncState,
-                onSaveClientId = onSaveClientId,
-                onAuthorizeSpotify = onAuthorizeSpotify
-            )
-
             Spacer(modifier = Modifier.height(8.dp))
         }
     }
