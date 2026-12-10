@@ -123,5 +123,11 @@ class GestureClassifierTest {
         // Long resting hold (20s) with 43px natural breathing drift still fires tap cleanly on lift
         assertTrue(GestureClassifier.isTapRelease(maxDragDistPx = 43f, tapSlopPx = 38f, holdDurationMs = 20_000L))
         assertTrue(GestureClassifier.isTapRelease(maxDragDistPx = 70f, tapSlopPx = 64f, holdDurationMs = 500L))
+
+        // Swipes only fire shortly after touch-down, not after resting on hold
+        assertTrue(GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs = 120L))
+        assertTrue(GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs = 650L))
+        assertFalse(GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs = 651L))
+        assertFalse(GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs = 8_000L))
     }
 }

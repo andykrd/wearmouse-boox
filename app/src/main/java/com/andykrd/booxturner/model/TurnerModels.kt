@@ -201,6 +201,16 @@ object GestureClassifier {
     ): Boolean = maxDragDistPx <= tapSlopPx || holdDurationMs >= restingHoldThresholdMs
 
     /**
+     * Swipes only trigger shortly after touch-down ([maxSwipeWindowMs]).
+     * Once a finger is resting on hold past that window, shifting/drifting across the screen
+     * will not accidentally fire a swipe.
+     */
+    fun canTriggerSwipeAfterHold(
+        holdElapsedMs: Long,
+        maxSwipeWindowMs: Long = 650L
+    ): Boolean = holdElapsedMs <= maxSwipeWindowMs
+
+    /**
      * Asymmetric tap zone layout for one-finger blind reading:
      * - ALL_NEXT: Whole screen tap -> NEXT (use left-to-right swipe for PREVIOUS)
      * - LEFT_RIGHT: Left 32% -> PREVIOUS, Right 68% -> NEXT (Right-hand)

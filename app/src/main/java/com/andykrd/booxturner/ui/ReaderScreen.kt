@@ -337,37 +337,40 @@ fun ReaderScreen(
                             val curSwipes = latestSwipesEnabled
                             val curTaps = latestTapsEnabled
 
+                            val holdElapsedMs = (change.uptimeMillis - downTimeMs).coerceAtLeast(0L)
                             if (!swipeFired) {
-                                if (curSettings.autoHideHud && !curHudVisible && GestureClassifier.isRevealHudSwipe(
-                                        dx = dx,
-                                        dy = dy,
-                                        thresholdPx = swipeThresholdPx,
-                                        startY = startPos.y,
-                                        heightPx = size.height.toFloat()
-                                    )
-                                ) {
-                                    swipeFired = true
-                                    change.consume()
-                                    hudVisible = true
-                                    hudActivityTick++
-                                } else if (curHudLock && GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx)) {
-                                    swipeFired = true
-                                    change.consume()
-                                    if (curConn is ConnectionState.Connected) {
-                                        hudVisible = false
-                                    }
-                                } else if (!curHudLock && (curSwipes || (curTaps && curSettings.tapZoneLayout == TapZoneLayout.ALL_NEXT))) {
-                                    val swipeDir = if (curSettings.autoHideHud || !curSwipes) {
-                                        GestureClassifier.classifyHorizontalSwipe(dx, dy, swipeThresholdPx)
-                                    } else {
-                                        GestureClassifier.classifySwipe(dx, dy, swipeThresholdPx)
-                                    }
-                                    if (swipeDir != null) {
+                                if (GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs)) {
+                                    if (curSettings.autoHideHud && !curHudVisible && GestureClassifier.isRevealHudSwipe(
+                                            dx = dx,
+                                            dy = dy,
+                                            thresholdPx = swipeThresholdPx,
+                                            startY = startPos.y,
+                                            heightPx = size.height.toFloat()
+                                        )
+                                    ) {
                                         swipeFired = true
                                         change.consume()
-                                        lastDirection = swipeDir
-                                        lastTurnCounter++
-                                        latestOnTurnPage(swipeDir)
+                                        hudVisible = true
+                                        hudActivityTick++
+                                    } else if (curHudLock && GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx)) {
+                                        swipeFired = true
+                                        change.consume()
+                                        if (curConn is ConnectionState.Connected) {
+                                            hudVisible = false
+                                        }
+                                    } else if (!curHudLock && (curSwipes || (curTaps && curSettings.tapZoneLayout == TapZoneLayout.ALL_NEXT))) {
+                                        val swipeDir = if (curSettings.autoHideHud || !curSwipes) {
+                                            GestureClassifier.classifyHorizontalSwipe(dx, dy, swipeThresholdPx)
+                                        } else {
+                                            GestureClassifier.classifySwipe(dx, dy, swipeThresholdPx)
+                                        }
+                                        if (swipeDir != null) {
+                                            swipeFired = true
+                                            change.consume()
+                                            lastDirection = swipeDir
+                                            lastTurnCounter++
+                                            latestOnTurnPage(swipeDir)
+                                        }
                                     }
                                 }
                             } else {
