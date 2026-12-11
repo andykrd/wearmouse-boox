@@ -8,6 +8,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -35,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +58,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.changedToUp
@@ -84,12 +88,17 @@ import com.andykrd.booxturner.model.KeyPreset
 import com.andykrd.booxturner.model.PageDirection
 import com.andykrd.booxturner.model.ReaderBackground
 import com.andykrd.booxturner.model.RotaryStepAccumulator
+import com.andykrd.booxturner.model.SimpleThemeColor
 import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.shared.TapZoneLayout
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.math.tanh
 
 private val NormalMotionScale = object : MotionDurationScale {
@@ -122,7 +131,37 @@ private data class ReaderSkinStyle(
     val dialStepDegrees: Float = 0f
 )
 
-private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) {
+private fun simpleThemeSwatchColor(color: SimpleThemeColor): Color = when (color) {
+    SimpleThemeColor.AURORA -> Color(0xFF38BDF8)
+    SimpleThemeColor.WARM -> Color(0xFFF59E0B)
+    SimpleThemeColor.EMERALD -> Color(0xFF34D399)
+    SimpleThemeColor.VIOLET -> Color(0xFFA78BFA)
+}
+
+private fun simpleThemeGradient(color: SimpleThemeColor): List<Color> = when (color) {
+    SimpleThemeColor.AURORA -> listOf(Color(0xFF174986), Color(0xFF0A2447), Color(0xFF030812))
+    SimpleThemeColor.WARM -> listOf(Color(0xFF633512), Color(0xFF2B1608), Color(0xFF080402))
+    SimpleThemeColor.EMERALD -> listOf(Color(0xFF115942), Color(0xFF082B20), Color(0xFF020A07))
+    SimpleThemeColor.VIOLET -> listOf(Color(0xFF422282), Color(0xFF1D103D), Color(0xFF05020D))
+}
+
+private fun resolveSkinStyle(
+    bg: ReaderBackground,
+    simpleColor: SimpleThemeColor = SimpleThemeColor.AURORA
+): ReaderSkinStyle = when (bg) {
+    ReaderBackground.ALBUM_ART -> ReaderSkinStyle(
+        bgDrawableRes = null,
+        primaryColor = Color(0xFFE2F7EC),
+        secondaryColor = Color(0xFF86EFAC),
+        nextFlashColor = Color(0xFF1DB954),
+        prevFlashColor = Color(0xFF38BDF8),
+        ringIdleColor = Color.Transparent,
+        fontFamily = FontFamily.SansSerif,
+        bouncePeakScale = 1.03f,
+        motionStyle = SkinMotionStyle.ROTARY_DIAL,
+        dialStepDegrees = 10f
+    )
+
     ReaderBackground.EINK_ZEN -> ReaderSkinStyle(
         bgDrawableRes = R.drawable.bg_skin_eink_zen,
         primaryColor = Color(0xFFECE6D8),
@@ -192,30 +231,16 @@ private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) 
 
     ReaderBackground.NIGHT_EMBER -> ReaderSkinStyle(
         bgDrawableRes = null,
-        primaryColor = Color(0xFFC9A66B),
-        secondaryColor = Color(0xFF947044),
-        nextFlashColor = Color(0xFFF59E42),
-        prevFlashColor = Color(0xFF9A3412),
+        primaryColor = Color(0xFFFFB648),
+        secondaryColor = Color(0xFFD9742B),
+        nextFlashColor = Color(0xFFFFB648),
+        prevFlashColor = Color(0xFFC2410C),
         ringIdleColor = Color.Transparent,
         fontFamily = FontFamily.Serif,
         nextLabel = "NEXT",
-        bouncePeakScale = 1.015f,
+        bouncePeakScale = 1.02f,
         motionStyle = SkinMotionStyle.ROTARY_DIAL,
-        dialStepDegrees = 12f
-    )
-
-    ReaderBackground.TITANIUM_ULTRA -> ReaderSkinStyle(
-        bgDrawableRes = null,
-        primaryColor = Color(0xFFE4E9EC),
-        secondaryColor = Color(0xFF98A6AF),
-        nextFlashColor = Color(0xFFFF5A1F),
-        prevFlashColor = Color(0xFFB8DBE5),
-        ringIdleColor = Color.Transparent,
-        fontFamily = FontFamily.SansSerif,
-        nextLabel = "NEXT",
-        bouncePeakScale = 1.025f,
-        motionStyle = SkinMotionStyle.ROTARY_DIAL,
-        dialStepDegrees = 12f
+        dialStepDegrees = 30f
     )
 
     ReaderBackground.CHRONO_BRASS -> ReaderSkinStyle(
@@ -232,7 +257,41 @@ private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) 
         dialStepDegrees = 6f
     )
 
-    else -> ReaderSkinStyle()
+    ReaderBackground.SOLAR_ECLIPSE -> ReaderSkinStyle(
+        bgDrawableRes = null,
+        primaryColor = Color(0xFFF4E5C2),
+        secondaryColor = Color(0xFF8E96A3),
+        nextFlashColor = Color(0xFFFFF8E3),
+        prevFlashColor = Color(0xFF584870),
+        ringIdleColor = Color.Transparent,
+        fontFamily = FontFamily.Default,
+        nextLabel = "NEXT",
+        bouncePeakScale = 1.03f,
+        motionStyle = SkinMotionStyle.ROTARY_DIAL,
+        dialStepDegrees = 18f
+    )
+
+    ReaderBackground.SIMPLE -> ReaderSkinStyle(
+        bgDrawableRes = null,
+        primaryColor = Color(0xFFE2E8F0),
+        secondaryColor = Color(0xFF94A3B8),
+        nextFlashColor = simpleThemeSwatchColor(simpleColor),
+        prevFlashColor = when (simpleColor) {
+            SimpleThemeColor.AURORA -> Color(0xFF818CF8)
+            SimpleThemeColor.WARM -> Color(0xFFFB7185)
+            SimpleThemeColor.EMERALD -> Color(0xFF38BDF8)
+            SimpleThemeColor.VIOLET -> Color(0xFFF472B6)
+        },
+        ringIdleColor = Color(0xFF1A1F29),
+        fontFamily = FontFamily.SansSerif,
+        bouncePeakScale = 1.04f,
+        motionStyle = SkinMotionStyle.RIPPLE_ONLY
+    )
+
+    ReaderBackground.AMOLED_BLACK -> ReaderSkinStyle(
+        ringIdleColor = Color(0xFF141820),
+        bouncePeakScale = 1.04f
+    )
 }
 
 @Composable
@@ -247,7 +306,7 @@ fun ReaderScreen(
     onTurnPage: (PageDirection, Boolean) -> Boolean,
     onMediaPlayPause: () -> Unit,
     onMediaNextTrack: () -> Unit,
-    onSelectBackground: (ReaderBackground) -> Unit = {},
+    onSelectBackground: (ReaderBackground, SimpleThemeColor) -> Unit = { _, _ -> },
     onCycleLayout: () -> Unit = {},
     onOpenDevices: () -> Unit,
     onOpenMedia: () -> Unit,
@@ -264,8 +323,10 @@ fun ReaderScreen(
     var layoutBadgeVisible by remember { mutableStateOf(false) }
     var overlayMode by remember { mutableStateOf(ReaderOverlayMode.NORMAL) }
     var pickerBg by remember { mutableStateOf(settings.readerBackground) }
+    var pickerSimpleColor by remember { mutableStateOf(settings.simpleThemeColor) }
     val allBackgrounds = remember { ReaderBackground.entries }
     val displayedBg = if (overlayMode == ReaderOverlayMode.NORMAL) settings.readerBackground else pickerBg
+    val displayedSimpleColor = if (overlayMode == ReaderOverlayMode.NORMAL) settings.simpleThemeColor else pickerSimpleColor
 
     BackHandler(enabled = overlayMode != ReaderOverlayMode.NORMAL) {
         overlayMode = if (overlayMode == ReaderOverlayMode.THEME_TEST) {
@@ -299,7 +360,7 @@ fun ReaderScreen(
         }
     }
 
-    val skin = remember(displayedBg) { resolveSkinStyle(displayedBg) }
+    val skin = remember(displayedBg, displayedSimpleColor) { resolveSkinStyle(displayedBg, displayedSimpleColor) }
     val shaderPreset = remember(displayedBg) { resolveShaderPreset(displayedBg) }
     val shaderPool = remember { SkinShaderPool() }
     val animScope = rememberCoroutineScope { NormalMotionScale }
@@ -312,6 +373,35 @@ fun ReaderScreen(
     val bgPopScale = remember { Animatable(1f) }
     val bgFlashAlpha = remember { Animatable(0f) }
     val mistPhase = remember { Animatable(0f) }
+
+    // Continuous smooth Bezel Engine: steady soft perimeter halo while bezel is engaged
+    // + uninterrupted continuous wheel/gear glide (zero per-click jumps or perimeter blinking).
+    var bezelEngaged by remember { mutableStateOf(false) }
+    var bezelActivityTick by remember { mutableLongStateOf(0L) }
+    val bezelGlowAlpha = remember { Animatable(0f) }
+    var bezelTargetDial by remember { mutableFloatStateOf(0f) }
+    var bezelTargetMist by remember { mutableFloatStateOf(0f) }
+    var bezelAnimJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(bezelActivityTick) {
+        if (bezelActivityTick > 0L) {
+            bezelEngaged = true
+            delay(550L)
+            bezelEngaged = false
+        }
+    }
+
+    LaunchedEffect(bezelEngaged) {
+        launch(NormalMotionScale) {
+            bezelGlowAlpha.animateTo(
+                targetValue = if (bezelEngaged) 1f else 0f,
+                animationSpec = tween(
+                    durationMillis = if (bezelEngaged) 160 else 380,
+                    easing = FastOutSlowInEasing
+                )
+            )
+        }
+    }
 
     val stepPicker: (Int) -> Unit = { delta ->
         val idx = allBackgrounds.indexOf(pickerBg).coerceAtLeast(0)
@@ -326,59 +416,72 @@ fun ReaderScreen(
 
     LaunchedEffect(lastTurnCounter) {
         if (lastTurnCounter > 0L) {
-            flashActive = true
             val dirSign = if (lastDirection == PageDirection.PREVIOUS) -1f else 1f
             val wasSwipe = lastTurnWasSwipe
             val wasBezel = lastTurnWasBezel
-            if (!wasBezel) {
-                val shaderDurationMs = when (displayedBg) {
-                    ReaderBackground.EINK_ZEN -> 760
-                    ReaderBackground.RETRO_TERMINAL -> 780
-                    ReaderBackground.ASTRAL_COMPASS -> 780
-                    ReaderBackground.CYBER_NEON -> 680
-                    ReaderBackground.NIGHT_EMBER -> 700
-                    ReaderBackground.LIQUID_MERCURY -> 620
-                    ReaderBackground.CHRONO_BRASS -> 540
-                    ReaderBackground.TITANIUM_ULTRA -> 420
-                    else -> 620
-                }
-                val shaderEasing = when (displayedBg) {
-                    ReaderBackground.LIQUID_MERCURY,
-                    ReaderBackground.NIGHT_EMBER,
-                    ReaderBackground.TITANIUM_ULTRA,
-                    ReaderBackground.CHRONO_BRASS -> LinearEasing
-                    else -> FastOutSlowInEasing
-                }
+            if (wasBezel) {
+                // In bezel mode: NEVER flash the perimeter ring and NEVER jump bgDialAngle;
+                // gears glide continuously from rotary deltas, with only a subtle center micro-pulse.
                 launch(NormalMotionScale) {
-                    shaderProgress.snapTo(0.004f)
-                    shaderProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = shaderDurationMs, easing = shaderEasing)
-                    )
-                    shaderProgress.snapTo(0f)
-                }
-                launch(NormalMotionScale) {
-                    turnRipple.snapTo(0f)
-                    turnRipple.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
-                    )
-                }
-                launch(NormalMotionScale) {
-                    // Subtle restrained micro-bounce scaled per skin (no abrupt pop)
                     turnScale.animateTo(
-                        targetValue = skin.bouncePeakScale.coerceIn(1.015f, 1.05f),
-                        animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing)
+                        targetValue = 1.035f,
+                        animationSpec = tween(durationMillis = 55, easing = FastOutSlowInEasing)
                     )
                     turnScale.animateTo(
                         targetValue = 1f,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f)
+                        animationSpec = tween(durationMillis = 100, easing = FastOutSlowInEasing)
                     )
                 }
+                return@LaunchedEffect
+            }
+            flashActive = true
+            val shaderDurationMs = when (displayedBg) {
+                ReaderBackground.EINK_ZEN -> 760
+                ReaderBackground.RETRO_TERMINAL -> 780
+                ReaderBackground.ASTRAL_COMPASS -> 780
+                ReaderBackground.CYBER_NEON -> 680
+                ReaderBackground.NIGHT_EMBER -> 640
+                ReaderBackground.LIQUID_MERCURY -> 620
+                ReaderBackground.CHRONO_BRASS -> 540
+                ReaderBackground.SOLAR_ECLIPSE -> 640
+                else -> 620
+            }
+            val shaderEasing = when (displayedBg) {
+                ReaderBackground.LIQUID_MERCURY,
+                ReaderBackground.NIGHT_EMBER,
+                ReaderBackground.CHRONO_BRASS,
+                ReaderBackground.SOLAR_ECLIPSE -> LinearEasing
+                else -> FastOutSlowInEasing
+            }
+            launch(NormalMotionScale) {
+                shaderProgress.snapTo(0.004f)
+                shaderProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = shaderDurationMs, easing = shaderEasing)
+                )
+                shaderProgress.snapTo(0f)
+            }
+            launch(NormalMotionScale) {
+                turnRipple.snapTo(0f)
+                turnRipple.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                )
+            }
+            launch(NormalMotionScale) {
+                // Subtle restrained micro-bounce scaled per skin (no abrupt pop)
+                turnScale.animateTo(
+                    targetValue = skin.bouncePeakScale.coerceIn(1.015f, 1.05f),
+                    animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing)
+                )
+                turnScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f)
+                )
             }
             when (skin.motionStyle) {
                 SkinMotionStyle.ROTARY_DIAL -> {
-                    if (!wasBezel && displayedBg == ReaderBackground.ASTRAL_COMPASS) {
+                    if (displayedBg == ReaderBackground.ASTRAL_COMPASS) {
                         launch(NormalMotionScale) {
                             bgFlashAlpha.snapTo(0.85f)
                             bgFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing))
@@ -388,10 +491,7 @@ fun ReaderScreen(
                         launch(NormalMotionScale) {
                             bgDialAngle.animateTo(
                                 targetValue = bgDialAngle.value + dirSign * skin.dialStepDegrees,
-                                animationSpec = spring(
-                                    dampingRatio = if (wasBezel) 0.85f else 0.78f,
-                                    stiffness = if (wasBezel) 230f else 190f
-                                )
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 190f)
                             )
                         }
                     }
@@ -410,7 +510,7 @@ fun ReaderScreen(
 
                 SkinMotionStyle.RIPPLE_ONLY -> Unit
             }
-            delay(if (wasBezel) 160L else 280L)
+            delay(280L)
             flashActive = false
         }
     }
@@ -526,9 +626,15 @@ fun ReaderScreen(
                 if (overlayMode == ReaderOverlayMode.NORMAL && (!settings.rotaryEnabled || hudOverlayLock)) {
                     return@onRotaryScrollEvent false
                 }
-                // Immediately latch pure mechanical mode on rotary input, cancelling any touch ripple
+                // Enter smooth continuous bezel session & refresh steady perimeter halo timer
+                if (!bezelEngaged) {
+                    bezelTargetDial = bgDialAngle.value
+                    bezelTargetMist = mistPhase.value
+                }
+                bezelActivityTick++
                 if (!lastTurnWasBezel) {
                     lastTurnWasBezel = true
+                    flashActive = false
                     animScope.launch {
                         shaderProgress.snapTo(0f)
                         liveDrag.snapTo(0f)
@@ -539,6 +645,35 @@ fun ReaderScreen(
                     rawVerticalScrollPixels = event.verticalScrollPixels,
                     inverted = settings.invertDirection
                 )
+                // ALWAYS drive continuous buttery-smooth gear/mist glide from every bezel tick,
+                // completely decoupled from discrete page-turn clicks & cooldown.
+                when (skin.motionStyle) {
+                    SkinMotionStyle.ROTARY_DIAL -> {
+                        bezelTargetDial += effectiveDelta * 0.22f
+                        val target = bezelTargetDial
+                        bezelAnimJob?.cancel()
+                        bezelAnimJob = animScope.launch {
+                            bgDialAngle.animateTo(
+                                targetValue = target,
+                                animationSpec = tween(durationMillis = 90, easing = LinearOutSlowInEasing)
+                            )
+                        }
+                    }
+
+                    SkinMotionStyle.ZEN_MIST -> {
+                        bezelTargetMist += effectiveDelta * 0.0038f
+                        val target = bezelTargetMist
+                        bezelAnimJob?.cancel()
+                        bezelAnimJob = animScope.launch {
+                            mistPhase.animateTo(
+                                targetValue = target,
+                                animationSpec = tween(durationMillis = 100, easing = LinearOutSlowInEasing)
+                            )
+                        }
+                    }
+
+                    else -> Unit
+                }
                 val dir = rotaryAccumulator.onScroll(
                     deltaPx = effectiveDelta,
                     nowMs = event.uptimeMillis
@@ -551,19 +686,6 @@ fun ReaderScreen(
                     lastTurnCounter++
                     if (overlayMode == ReaderOverlayMode.NORMAL) {
                         onTurnPage(dir, true)
-                    }
-                } else {
-                    // Direct continuous micro-rotation in exact bezel direction (zero opposing snap-back)
-                    when (skin.motionStyle) {
-                        SkinMotionStyle.ROTARY_DIAL -> animScope.launch {
-                            bgDialAngle.snapTo(bgDialAngle.value + effectiveDelta * 0.14f)
-                        }
-
-                        SkinMotionStyle.ZEN_MIST -> animScope.launch {
-                            mistPhase.snapTo(mistPhase.value + effectiveDelta * 0.0028f)
-                        }
-
-                        else -> Unit
                     }
                 }
                 true
@@ -624,6 +746,12 @@ fun ReaderScreen(
                                         )
                                     )
                             )
+                        } else {
+                            val dragVal = if (lastTurnWasBezel) 0f else liveDrag.value
+                            AlbumArtIdleArtwork(
+                                vinylAngleDeg = bgDialAngle.value + dragVal * 18f,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
 
@@ -664,10 +792,10 @@ fun ReaderScreen(
                         )
                     }
 
-                    ReaderBackground.TITANIUM_ULTRA -> {
+                    ReaderBackground.CHRONO_BRASS -> {
                         val dragVal = if (lastTurnWasBezel) 0f else liveDrag.value
-                        TitaniumUltraBackground(
-                            bezelAngleDeg = bgDialAngle.value + dragVal * 18f,
+                        ChronoBrassBackground(
+                            chronoAngleDeg = bgDialAngle.value + dragVal * 18f,
                             dragNormalized = dragVal,
                             flashAlpha = 0f,
                             accentColor = shaderAccent,
@@ -675,10 +803,10 @@ fun ReaderScreen(
                         )
                     }
 
-                    ReaderBackground.CHRONO_BRASS -> {
+                    ReaderBackground.SOLAR_ECLIPSE -> {
                         val dragVal = if (lastTurnWasBezel) 0f else liveDrag.value
-                        ChronoBrassBackground(
-                            chronoAngleDeg = bgDialAngle.value + dragVal * 18f,
+                        SolarEclipseBackground(
+                            coronaAngleDeg = bgDialAngle.value + dragVal * 18f,
                             dragNormalized = dragVal,
                             flashAlpha = 0f,
                             accentColor = shaderAccent,
@@ -795,65 +923,13 @@ fun ReaderScreen(
                         }
                     }
 
-                    ReaderBackground.MIDNIGHT_AURORA -> {
+                    ReaderBackground.SIMPLE -> {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(
                                     Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0xFF174986),
-                                            Color(0xFF0A2447),
-                                            Color(0xFF030812)
-                                        )
-                                    )
-                                )
-                        )
-                    }
-
-                    ReaderBackground.WARM_AMBER -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0xFF633512),
-                                            Color(0xFF2B1608),
-                                            Color(0xFF080402)
-                                        )
-                                    )
-                                )
-                        )
-                    }
-
-                    ReaderBackground.EMERALD_MIST -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0xFF115942),
-                                            Color(0xFF082B20),
-                                            Color(0xFF020A07)
-                                        )
-                                    )
-                                )
-                        )
-                    }
-
-                    ReaderBackground.COSMIC_VIOLET -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0xFF422282),
-                                            Color(0xFF1D103D),
-                                            Color(0xFF05020D)
-                                        )
+                                        colors = simpleThemeGradient(displayedSimpleColor)
                                     )
                                 )
                         )
@@ -872,7 +948,7 @@ fun ReaderScreen(
         val latestOnTurnPage by rememberUpdatedState(onTurnPage)
         val latestStepPicker by rememberUpdatedState(stepPicker)
         val latestApplyPicker by rememberUpdatedState({
-            onSelectBackground(pickerBg)
+            onSelectBackground(pickerBg, pickerSimpleColor)
             overlayMode = ReaderOverlayMode.NORMAL
         })
 
@@ -1212,11 +1288,24 @@ fun ReaderScreen(
                             )
                         }
                     }
-                    if (ringColor != Color.Transparent) {
+                    val bezelHalo = bezelGlowAlpha.value
+                    if (bezelHalo > 0.005f) {
+                        // Steady, non-blinking Bezel Mode perimeter halo while spinning the rim
+                        drawCircle(
+                            color = skin.nextFlashColor.copy(alpha = 0.16f * bezelHalo),
+                            radius = size.minDimension / 2f - 6f,
+                            style = Stroke(width = 14f)
+                        )
+                        drawCircle(
+                            color = skin.nextFlashColor.copy(alpha = 0.58f * bezelHalo),
+                            radius = size.minDimension / 2f - 3f,
+                            style = Stroke(width = 3.5f)
+                        )
+                    } else if (ringColor != Color.Transparent) {
                         drawCircle(
                             color = ringColor,
                             radius = size.minDimension / 2f - 4f,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (flashActive) 5f else 2f)
+                            style = Stroke(width = if (flashActive) 5f else 2f)
                         )
                     }
                 }
@@ -1710,6 +1799,7 @@ fun ReaderScreen(
                     .clickable(enabled = hudInteractive) {
                         hudActivityTick++
                         pickerBg = settings.readerBackground
+                        pickerSimpleColor = settings.simpleThemeColor
                         overlayMode = ReaderOverlayMode.THEME_PICKER
                         lastTurnWasBezel = true
                         animScope.launch {
@@ -1803,7 +1893,11 @@ fun ReaderScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = pickerBg.label,
+                        text = if (pickerBg == ReaderBackground.SIMPLE) {
+                            "${pickerBg.label} · ${pickerSimpleColor.label}"
+                        } else {
+                            pickerBg.label
+                        },
                         color = Color(0xFFF8FAFC),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1855,14 +1949,51 @@ fun ReaderScreen(
                 )
             }
 
-            // Subtle center tap hint
-            Text(
-                text = "SWIPE · TAP APPLY",
-                color = skin.secondaryColor.copy(alpha = 0.72f),
-                fontSize = 8.sp,
-                letterSpacing = 1.0.sp,
-                modifier = Modifier.align(Alignment.Center)
-            )
+            // Subtle center hint + inline 4-color swatches when Simple theme is selected
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = if (pickerBg == ReaderBackground.ALBUM_ART && (!isMediaPlaying || albumArtBitmap == null)) {
+                        "SPOTIFY LIVE COVER"
+                    } else {
+                        "SWIPE · TAP APPLY"
+                    },
+                    color = skin.secondaryColor.copy(alpha = 0.78f),
+                    fontSize = 8.sp,
+                    letterSpacing = 1.0.sp
+                )
+                if (pickerBg == ReaderBackground.SIMPLE) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xB30B111E))
+                            .border(1.dp, Color(0xFF1F2937), RoundedCornerShape(50))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SimpleThemeColor.entries.forEach { swatch ->
+                            val swatchColor = simpleThemeSwatchColor(swatch)
+                            val selected = swatch == pickerSimpleColor
+                            Box(
+                                modifier = Modifier
+                                    .size(if (selected) 20.dp else 16.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) Color.White else Color.White.copy(alpha = 0.30f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable { pickerSimpleColor = swatch }
+                            )
+                        }
+                    }
+                }
+            }
 
             // Bottom action pills: [Test] (offline interactive preview) + [Apply]
             Row(
@@ -1897,7 +2028,7 @@ fun ReaderScreen(
                         .background(skin.nextFlashColor.copy(alpha = 0.24f))
                         .border(1.dp, skin.nextFlashColor.copy(alpha = 0.85f), RoundedCornerShape(50))
                         .clickable {
-                            onSelectBackground(pickerBg)
+                            onSelectBackground(pickerBg, pickerSimpleColor)
                             overlayMode = ReaderOverlayMode.NORMAL
                         }
                         .padding(horizontal = 15.dp, vertical = 7.dp),
@@ -1970,6 +2101,116 @@ fun ReaderScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AlbumArtIdleArtwork(
+    vinylAngleDeg: Float,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val dim = minOf(w, h)
+        if (dim <= 1f) return@Canvas
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val half = dim * 0.5f
+        val center = Offset(cx, cy)
+
+        // Subtle Spotify-emerald ambient aura around pure OLED center
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.00f to Color.Black,
+                    0.60f to Color.Black,
+                    0.76f to Color(0xFF0A2216),
+                    0.92f to Color(0xFF103824),
+                    1.00f to Color(0xFF030A06)
+                ),
+                center = center,
+                radius = half
+            ),
+            radius = half,
+            center = center
+        )
+
+        // Rotating vinyl micro-grooves + acoustic spectrum ticks (reacts to bezel & swipes)
+        rotate(degrees = vinylAngleDeg, pivot = center) {
+            val grooveFractions = floatArrayOf(0.66f, 0.71f, 0.76f, 0.81f, 0.86f, 0.91f)
+            for (i in grooveFractions.indices) {
+                val r = half * grooveFractions[i]
+                drawCircle(
+                    color = if (i % 2 == 0) {
+                        Color(0xFF1DB954).copy(alpha = 0.14f)
+                    } else {
+                        Color(0xFF94A3B8).copy(alpha = 0.09f)
+                    },
+                    radius = r,
+                    center = center,
+                    style = Stroke(width = if (i == 2 || i == 4) 1.5f else 1f)
+                )
+            }
+
+            // Dual specular sheen arcs like light catching a dark vinyl record
+            val grooveArcR = half * 0.79f
+            val arcTopLeft = Offset(cx - grooveArcR, cy - grooveArcR)
+            val arcSize = Size(grooveArcR * 2f, grooveArcR * 2f)
+            drawArc(
+                color = Color(0xFF1DB954).copy(alpha = 0.34f),
+                startAngle = -142f,
+                sweepAngle = 52f,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = half * 0.085f, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = Color(0xFF38BDF8).copy(alpha = 0.20f),
+                startAngle = 38f,
+                sweepAngle = 48f,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = half * 0.075f, cap = StrokeCap.Round)
+            )
+
+            // Crisp outer equalizer ticks around the perimeter
+            val tickOuter = half * 0.965f
+            for (i in 0 until 60) {
+                val rad = (i * 6.0) * PI / 180.0
+                val wave = 0.5f + 0.5f * sin(i * 0.65).toFloat()
+                val tickLen = half * (0.018f + 0.028f * wave)
+                val cosA = cos(rad).toFloat()
+                val sinA = sin(rad).toFloat()
+                val isMajor = i % 5 == 0
+                drawLine(
+                    color = if (isMajor) {
+                        Color(0xFF1DB954).copy(alpha = 0.68f)
+                    } else {
+                        Color(0xFF86EFAC).copy(alpha = 0.24f)
+                    },
+                    start = Offset(cx + cosA * (tickOuter - tickLen), cy + sinA * (tickOuter - tickLen)),
+                    end = Offset(cx + cosA * tickOuter, cy + sinA * tickOuter),
+                    strokeWidth = if (isMajor) 2.2f else 1.2f,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+
+        // Clean inner vinyl label ring framing the pure OLED black reading core
+        drawCircle(
+            color = Color.Black,
+            radius = half * 0.608f,
+            center = center
+        )
+        drawCircle(
+            color = Color(0xFF1DB954).copy(alpha = 0.38f),
+            radius = half * 0.612f,
+            center = center,
+            style = Stroke(width = 1.6f)
+        )
     }
 }
 

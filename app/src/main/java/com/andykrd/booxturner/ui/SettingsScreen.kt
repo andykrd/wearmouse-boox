@@ -34,6 +34,7 @@ import com.andykrd.booxturner.model.BackButtonMode
 import com.andykrd.booxturner.model.ControlMode
 import com.andykrd.booxturner.model.KeyPreset
 import com.andykrd.booxturner.model.PageDirection
+import com.andykrd.booxturner.model.ReaderBackground
 import com.andykrd.booxturner.model.TurnerSettings
 
 @Composable
@@ -310,10 +311,32 @@ fun SettingsScreen(
                         onUpdateSettings { it.copy(readerBackground = it.readerBackground.next()) }
                     },
                     label = { Text("Theme & art", fontWeight = FontWeight.Medium) },
-                    secondaryLabel = { Text(settings.readerBackground.label, color = Color(0xFF38BDF8)) },
-                    icon = { Icon(painterResource(R.drawable.ic_visibility), contentDescription = null) },
+                    secondaryLabel = {
+                        val label = if (settings.readerBackground == ReaderBackground.SIMPLE) {
+                            "${settings.readerBackground.label} · ${settings.simpleThemeColor.label}"
+                        } else {
+                            settings.readerBackground.label
+                        }
+                        Text(label, color = Color(0xFF38BDF8))
+                    },
+                    icon = { Icon(painterResource(R.drawable.ic_theme_palette), contentDescription = null) },
                     colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
                 )
+            }
+
+            if (settings.readerBackground == ReaderBackground.SIMPLE) {
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            onUpdateSettings { it.copy(simpleThemeColor = it.simpleThemeColor.next()) }
+                        },
+                        label = { Text("Simple color", fontWeight = FontWeight.Medium) },
+                        secondaryLabel = { Text(settings.simpleThemeColor.label, color = Color(0xFF38BDF8)) },
+                        icon = { Icon(painterResource(R.drawable.ic_visibility), contentDescription = null) },
+                        colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
+                    )
+                }
             }
 
             item {

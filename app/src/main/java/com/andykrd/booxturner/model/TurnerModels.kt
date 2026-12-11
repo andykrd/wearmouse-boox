@@ -39,21 +39,27 @@ enum class MusicButtonAction(val label: String) {
     fun next(): MusicButtonAction = entries[(ordinal + 1) % entries.size]
 }
 
+enum class SimpleThemeColor(val label: String) {
+    AURORA("Aurora"),
+    WARM("Warm"),
+    EMERALD("Emerald"),
+    VIOLET("Violet");
+
+    fun next(): SimpleThemeColor = entries[(ordinal + 1) % entries.size]
+}
+
 enum class ReaderBackground(val label: String) {
     ALBUM_ART("Album art"),
-    AMOLED_BLACK("AMOLED Black"),
     EINK_ZEN("E-Ink Zen"),
     CYBER_NEON("Cyber Neon"),
     RETRO_TERMINAL("Retro Terminal"),
     ASTRAL_COMPASS("Astral Compass"),
     LIQUID_MERCURY("Liquid Mercury"),
     NIGHT_EMBER("Night Ember"),
-    TITANIUM_ULTRA("Titanium Ultra"),
     CHRONO_BRASS("Chrono Brass"),
-    MIDNIGHT_AURORA("Midnight Aurora"),
-    WARM_AMBER("Warm Reading"),
-    EMERALD_MIST("Emerald Mist"),
-    COSMIC_VIOLET("Cosmic Violet");
+    SOLAR_ECLIPSE("Solar Eclipse"),
+    SIMPLE("Simple"),
+    AMOLED_BLACK("AMOLED Black");
 
     fun next(): ReaderBackground = entries[(ordinal + 1) % entries.size]
 }
@@ -93,6 +99,7 @@ data class TurnerSettings(
     val autoSleepTimeout: AutoSleepTimeout = AutoSleepTimeout.MIN_15,
     val dimScreen: Boolean = false,
     val readerBackground: ReaderBackground = ReaderBackground.ALBUM_ART,
+    val simpleThemeColor: SimpleThemeColor = SimpleThemeColor.AURORA,
     val autoHideHud: Boolean = true,
     val stealthBlackout: Boolean = false,
     val backButtonMode: BackButtonMode = BackButtonMode.OFF,

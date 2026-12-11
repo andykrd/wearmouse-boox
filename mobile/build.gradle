@@ -12,8 +12,8 @@ android {
         applicationId 'com.andykrd.booxturner'
         minSdk 30
         targetSdk 36
-        versionCode 28
-        versionName '0.9.24-beta'
+        versionCode 29
+        versionName '0.9.25-beta'
     }
 
     buildTypes {

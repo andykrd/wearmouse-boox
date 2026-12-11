@@ -150,15 +150,21 @@ class GestureClassifierTest {
     fun stealthBlackoutDefaultsOffAndCustomSkinsCycleCleanly() {
         assertFalse(TurnerSettings().stealthBlackout)
 
-        assertEquals(ReaderBackground.EINK_ZEN, ReaderBackground.AMOLED_BLACK.next())
+        assertEquals(ReaderBackground.EINK_ZEN, ReaderBackground.ALBUM_ART.next())
         assertEquals(ReaderBackground.CYBER_NEON, ReaderBackground.EINK_ZEN.next())
         assertEquals(ReaderBackground.RETRO_TERMINAL, ReaderBackground.CYBER_NEON.next())
         assertEquals(ReaderBackground.ASTRAL_COMPASS, ReaderBackground.RETRO_TERMINAL.next())
         assertEquals(ReaderBackground.LIQUID_MERCURY, ReaderBackground.ASTRAL_COMPASS.next())
         assertEquals(ReaderBackground.NIGHT_EMBER, ReaderBackground.LIQUID_MERCURY.next())
-        assertEquals(ReaderBackground.TITANIUM_ULTRA, ReaderBackground.NIGHT_EMBER.next())
-        assertEquals(ReaderBackground.CHRONO_BRASS, ReaderBackground.TITANIUM_ULTRA.next())
-        assertEquals(ReaderBackground.MIDNIGHT_AURORA, ReaderBackground.CHRONO_BRASS.next())
-        assertEquals(ReaderBackground.ALBUM_ART, ReaderBackground.COSMIC_VIOLET.next())
+        assertEquals(ReaderBackground.CHRONO_BRASS, ReaderBackground.NIGHT_EMBER.next())
+        assertEquals(ReaderBackground.SOLAR_ECLIPSE, ReaderBackground.CHRONO_BRASS.next())
+        assertEquals(ReaderBackground.SIMPLE, ReaderBackground.SOLAR_ECLIPSE.next())
+        assertEquals(ReaderBackground.AMOLED_BLACK, ReaderBackground.SIMPLE.next())
+        assertEquals(ReaderBackground.ALBUM_ART, ReaderBackground.AMOLED_BLACK.next())
+
+        assertEquals(SimpleThemeColor.WARM, SimpleThemeColor.AURORA.next())
+        assertEquals(SimpleThemeColor.EMERALD, SimpleThemeColor.WARM.next())
+        assertEquals(SimpleThemeColor.VIOLET, SimpleThemeColor.EMERALD.next())
+        assertEquals(SimpleThemeColor.AURORA, SimpleThemeColor.VIOLET.next())
     }
 }

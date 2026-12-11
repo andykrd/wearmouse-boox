@@ -26,8 +26,8 @@ internal enum class SkinShaderPreset {
     ASTRAL_COMPASS,
     LIQUID_MERCURY,
     NIGHT_EMBER,
-    TITANIUM_ULTRA,
     CHRONO_BRASS,
+    SOLAR_ECLIPSE,
     GLASS_RIPPLE
 }
 
@@ -38,14 +38,11 @@ internal fun resolveShaderPreset(bg: ReaderBackground): SkinShaderPreset = when 
     ReaderBackground.ASTRAL_COMPASS -> SkinShaderPreset.ASTRAL_COMPASS
     ReaderBackground.LIQUID_MERCURY -> SkinShaderPreset.LIQUID_MERCURY
     ReaderBackground.NIGHT_EMBER -> SkinShaderPreset.NIGHT_EMBER
-    ReaderBackground.TITANIUM_ULTRA -> SkinShaderPreset.TITANIUM_ULTRA
     ReaderBackground.CHRONO_BRASS -> SkinShaderPreset.CHRONO_BRASS
+    ReaderBackground.SOLAR_ECLIPSE -> SkinShaderPreset.SOLAR_ECLIPSE
     ReaderBackground.AMOLED_BLACK -> SkinShaderPreset.NONE
     ReaderBackground.ALBUM_ART,
-    ReaderBackground.MIDNIGHT_AURORA,
-    ReaderBackground.WARM_AMBER,
-    ReaderBackground.EMERALD_MIST,
-    ReaderBackground.COSMIC_VIOLET -> SkinShaderPreset.GLASS_RIPPLE
+    ReaderBackground.SIMPLE -> SkinShaderPreset.GLASS_RIPPLE
 }
 
 /**
@@ -133,8 +130,8 @@ internal class SkinShaderPool {
         SkinShaderPreset.ASTRAL_COMPASS -> ASTRAL_COMPASS_AGSL
         SkinShaderPreset.LIQUID_MERCURY -> LIQUID_MERCURY_AGSL
         SkinShaderPreset.NIGHT_EMBER -> NIGHT_EMBER_AGSL
-        SkinShaderPreset.TITANIUM_ULTRA -> TITANIUM_ULTRA_AGSL
         SkinShaderPreset.CHRONO_BRASS -> CHRONO_BRASS_AGSL
+        SkinShaderPreset.SOLAR_ECLIPSE -> SOLAR_ECLIPSE_AGSL
         SkinShaderPreset.GLASS_RIPPLE -> GLASS_RIPPLE_AGSL
         SkinShaderPreset.NONE -> GLASS_RIPPLE_AGSL
     }
@@ -541,10 +538,10 @@ half4 main(float2 fragCoord) {
 """
 
 /**
- * NIGHT EMBER (designed by GPT 6 Astra):
- * - Low-glare midnight warm heat-haze wave radiating from exact touch origin
- * - Stokes existing volcanic obsidian ember fissures without blinding night vision
- * - Periodic 210-deg cozy copper/amber perimeter surge
+ * NIGHT EMBER v2 (designed by Claude Fable 5.2):
+ * - Radiant heat-shimmer wave from exact touch origin (zero displacement inside 146 px disk)
+ * - Molten magma surge (+1.0x bezel fissures) + counter-moving channel glow (-0.35x)
+ * - Incandescent gold-white vein ignition gated strictly by warm fissure pixels; zero pow()/atan()
  */
 private const val NIGHT_EMBER_AGSL = """
 uniform shader contents;
@@ -555,155 +552,109 @@ uniform float uDir;
 uniform float uDrag;
 uniform float3 uAccent;
 
+// Unit complex product: adds two bearings without ever unwrapping an angle.
+float2 emberMul(float2 a, float2 b) {
+    return float2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+}
+
 half4 main(float2 fragCoord) {
-    float dim = max(min(uResolution.x, uResolution.y), 1.0);
-    float2 center = uResolution * 0.5;
+    float p = clamp(uProgress, 0.0, 1.0);
+    float pull = clamp(uDrag, -1.0, 1.0);
+    // Idle contract: untouched content, bit for bit.
+    if (p <= 0.001 && abs(pull) <= 0.001) {
+        half4 idle = contents.eval(fragCoord);
+        return half4(idle.r, idle.g, idle.b, idle.a);
+    }
+
+    float2 resolution = max(uResolution, float2(1.0));
+    float dim = max(min(resolution.x, resolution.y), 1.0);
+    float2 center = resolution * 0.5;
     float2 rel = (fragCoord - center) / dim;
     float radius = length(rel);
     float2 radial = rel / max(radius, 0.0001);
-    float2 tangent = float2(-radial.y, radial.x);
-    float p = clamp(uProgress, 0.0, 1.0);
-    float pull = clamp(uDrag, -1.0, 1.0);
     float dir = uDir < 0.0 ? -1.0 : 1.0;
-    float env = smoothstep(0.0, 0.12, p)
-              * (1.0 - smoothstep(0.65, 1.0, p));
+    float env = smoothstep(0.0, 0.08, p)
+              * (1.0 - smoothstep(0.68, 1.0, p));
 
-    // Exact touch origin, including off-center and edge taps.
+    // Stone ring only. The safety disk (r <= 146 / 480 = 0.3042) has ring = 0.
+    float ring = smoothstep(0.3065, 0.3185, radius)
+               * (1.0 - smoothstep(0.4925, 0.4995, radius));
+    float bezel = smoothstep(0.3705, 0.3755, radius)
+                * (1.0 - smoothstep(0.4885, 0.4925, radius));
+    float channel = ring * (1.0 - smoothstep(0.3705, 0.3755, radius));
+
+    // Radiant heat front from the exact touch origin; crosses the far rim by p = 0.72.
     float2 fromTouch = fragCoord - uOrigin;
-    float distancePx = length(fromTouch);
-    float2 normal = fromTouch / max(distancePx, 1.0);
+    float distPx = length(fromTouch);
+    float2 normal = fromTouch / max(distPx, 1.0);
     float reach = 0.50 + length(uOrigin - center) / dim;
-    float front = p * (reach + 0.04) * 1.35;
-    float wave = distancePx / dim - front;
-    float wideX = wave / 0.043;
-    float crestX = wave / 0.010;
+    float wave = distPx / dim - p * (reach + 0.04) / 0.72;
+    float wideX = wave / 0.052;
+    float crestX = wave / 0.013;
     float packet = exp(-(wideX * wideX)) * env;
     float crest = exp(-(crestX * crestX)) * env;
-    float haze = sin(wave * 90.0) * packet;
+    float haze = sin(wave * 84.0) * packet;
 
-    float rim = smoothstep(0.335, 0.365, radius)
-              * (1.0 - smoothstep(0.480, 0.495, radius));
-    float disk = 1.0 - smoothstep(0.490, 0.500, radius);
-    float angle = radius > 0.001 ? atan(rel.y, rel.x) : 0.0;
-    float2 originRel = uOrigin - center;
-    float originAngle = length(originRel) > 1.0
-                      ? atan(originRel.y, originRel.x) : -1.5707963;
-    // Soft 210-degree surge, periodic at the atan seam in both directions.
-    float headAngle = originAngle + dir * 3.6651914 * p;
-    float gap = angle - headAngle;
-    float head = exp((cos(gap) - 1.0) * 9.0);
-    float wake = exp((cos(gap + dir * 0.42) - 1.0) * 4.0);
-    float surge = (head * 0.65 + wake * 0.35) * env;
-    float laneX = (radius - 0.415 - 0.006 * sin(3.0 * angle - dir * p * 3.0)) / 0.035;
-    float lane = exp(-(laneX * laneX));
-    float side = smoothstep(-0.12, 0.43, rel.x * sign(pull));
-    float dragGlow = abs(pull) * side * rim;
-
-    // Maximum wave displacement about 1.4 px at 480 px; zero in central disk.
-    float2 offset = normal * (rim * haze * dim * 0.003);
-    offset += tangent * (rim * surge * sin(gap) * dim * 0.0015);
-    offset += tangent * (dragGlow * pull * dim * 0.0008);
-    float2 sampleAt = clamp(fragCoord - offset,
-                            float2(0.5), uResolution - float2(0.5));
+    // Heat shimmer: at most about 1.2 px at 480 px, and none in the safety disk.
+    float2 sampleAt = clamp(fragCoord - normal * (ring * haze * dim * 0.0025),
+                            float2(0.5), resolution - float2(0.5));
     half4 src = contents.eval(sampleAt);
     half4 col = half4(src.r, src.g, src.b, src.a);
+    // Molten pixels are red without blue; obsidian is neutral and near black.
+    float warm = src.r - src.b;
+    float vein = smoothstep(0.30, 0.80, warm);
+    float halo = smoothstep(0.03, 0.40, warm);
 
-    float3 amber = float3(0.9608, 0.6196, 0.2588);
-    float3 copper = float3(0.6039, 0.2039, 0.0706);
+    // Ember surge: starts at the touch bearing (twelve o'clock for centre taps)
+    // and glides around the bezel. Screen y points down, so positive is clockwise.
+    float2 originRel = uOrigin - center;
+    float originLength = length(originRel);
+    float2 start = originLength > 1.0
+                 ? originRel / max(originLength, 1.0) : float2(0.0, -1.0);
+    float travel = dir * 4.40 * p;
+    float2 heading = emberMul(start, float2(cos(travel), sin(travel)));
+    // gap.x = cos(bearing - head), gap.y = sin(bearing - head).
+    float2 gap = float2(clamp(dot(radial, heading), -1.0, 1.0),
+                        radial.y * heading.x - radial.x * heading.y);
+    float head = exp((gap.x - 1.0) * 30.0);
+    float lobe = exp((gap.x - 1.0) * 5.0);
+    float2 behind = emberMul(gap, float2(cos(0.55), dir * sin(0.55)));
+    float wake = exp((clamp(behind.x, -1.0, 1.0) - 1.0) * 9.0);
+    float surge = (0.50 * head + 0.28 * lobe + 0.34 * wake) * env;
+
+    // The magma channel answers the other way at 0.35x, like the Canvas layer.
+    float counterTravel = -0.35 * travel;
+    float2 counterHeading = emberMul(start, float2(cos(counterTravel),
+                                                   sin(counterTravel)));
+    float counter = exp((clamp(dot(radial, counterHeading), -1.0, 1.0) - 1.0)
+                        * 7.0) * env;
+
+    // Pull magnitude removes the sign discontinuity at zero.
+    float side = smoothstep(0.0, 0.90, radial.x * sign(pull));
+    float dragLight = abs(pull) * side * ring;
+
+    float3 gold = float3(1.0, 0.714, 0.282);
+    float3 copper = float3(0.761, 0.255, 0.047);
+    float3 whiteGold = float3(1.0, 0.925, 0.745);
+    float3 deepEmber = float3(0.48, 0.11, 0.016);
     // Keep every accent component active while limiting accidental cold input.
     float3 accent = clamp(uAccent, float3(0.45, 0.12, 0.0),
-                                   float3(0.97, 0.64, 0.26));
-    float3 ember = mix(dir > 0.0 ? amber : copper, accent, 0.18);
-    float3 crestColor = float3(0.95, 0.62, 0.20);
-    // Multiplication stokes existing fissures; additive light reveals the black-center crest.
-    float stoke = rim * (packet * 0.34 + surge * lane * 0.22 + dragGlow * 0.10);
-    float3 light = crestColor * (crest * 0.060 + packet * 0.010) * disk;
-    light += ember * (surge * rim * lane * 0.055 + dragGlow * lane * 0.030);
-    col.rgb = clamp(col.rgb * half(1.0 + stoke) + half3(light) * col.a,
-                    half3(0.0), half3(col.a));
-    return col;
-}
-"""
+                                   float3(1.0, 0.75, 0.32));
+    // Matching resolver accents give exactly molten gold / ember copper.
+    float3 ember = mix(dir > 0.0 ? gold : copper, accent, 0.18);
 
-/**
- * TITANIUM ULTRA (designed by GPT 6 Astra):
- * - Razor-crisp 1-2 px sapphire glass compression crest from exact touch origin
- * - Tactical International Orange / ice metallic tachometer pulse catching titanium bevels
- * - Single child sample, periodic cosine lobes (zero atan seam, zero pow calls)
- */
-private const val TITANIUM_ULTRA_AGSL = """
-uniform shader contents;
-uniform float2 uResolution;
-uniform float2 uOrigin;
-uniform float uProgress;
-uniform float uDir;
-uniform float uDrag;
-uniform float3 uAccent;
-
-half4 main(float2 fragCoord) {
-    float dim = max(min(uResolution.x, uResolution.y), 1.0);
-    float2 center = uResolution * 0.5;
-    float2 rel = (fragCoord - center) / dim;
-    float radius = length(rel);
-    float px = 1.0 / dim;
-    float p = clamp(uProgress, 0.0, 1.0);
-    float pull = clamp(uDrag, -1.0, 1.0);
-    float dir = uDir < 0.0 ? -1.0 : 1.0;
-    float env = smoothstep(0.0, 0.065, p)
-              * (1.0 - smoothstep(0.78, 1.0, p));
-
-    // Exact local touch origin; far edge is crossed by p = 0.76.
-    float2 delta = fragCoord - uOrigin;
-    float distancePx = length(delta);
-    float2 normal = delta / max(distancePx, 1.0);
-    float reach = 0.50 + length(uOrigin - center) / dim;
-    float wave = distancePx / dim - p * reach / 0.76;
-    float crest = (1.0 - smoothstep(0.45 * px, 1.45 * px, abs(wave))) * env;
-    float shoulder = (1.0 - smoothstep(0.50 * px, 1.65 * px,
-                                      abs(wave + 2.0 * px))) * env;
-    float disk = 1.0 - smoothstep(0.490, 0.498, radius);
-    // Subpixel compression only: no blurry multi-sample RGB split.
-    float2 sampleAt = clamp(fragCoord - normal * (crest * 0.65 * disk),
-                            float2(0.5), uResolution - float2(0.5));
-    half4 src = contents.eval(sampleAt);
-    half4 col = half4(src.r, src.g, src.b, src.a);
-
-    float angle = radius > 0.0001 ? atan(rel.y, rel.x) : 0.0;
-    float2 originRel = uOrigin - center;
-    float originAngle = length(originRel) > 1.0
-                      ? atan(originRel.y, originRel.x) : -1.5707963;
-    // Screen y points down, so positive angular movement is clockwise.
-    float headAngle = originAngle + dir * 6.2831853 * p;
-    float gap = angle - headAngle;
-    // Periodic functions eliminate the atan branch-cut seam in both directions.
-    float head = exp((cos(gap) - 1.0) * 420.0);
-    float tail = exp((cos(gap + dir * 0.14) - 1.0) * 85.0);
-    float pulse = (head + 0.24 * tail) * env;
-    float bezel = smoothstep(0.415, 0.419, radius)
-                * (1.0 - smoothstep(0.486, 0.490, radius));
-    float outerBevel = 1.0 - smoothstep(0.8 * px, 2.0 * px, abs(radius - 0.483));
-    float innerBevel = 1.0 - smoothstep(0.6 * px, 1.7 * px, abs(radius - 0.420));
-    float bevel = max(outerBevel, innerBevel);
-    float lane = 1.0 - smoothstep(0.8 * px, 1.8 * px, abs(radius - 0.432));
-
-    // Pull approaches zero continuously. There is no flash during drag-only p=0.
-    float side = smoothstep(0.02, 0.43, rel.x * sign(pull));
-    float dragLight = abs(pull) * side * bezel;
-    float3 orange = float3(1.0, 0.35294118, 0.12156863);
-    float3 ice = float3(0.72156863, 0.85882353, 0.89803922);
-    float3 silver = float3(0.88, 0.95, 1.0);
-    float3 sapphire = float3(0.29, 0.48, 0.65);
-    float3 accent = clamp(uAccent, float3(0.0), float3(1.0));
-    // Matching resolver accents yield exactly International Orange / tactical ice.
-    float3 metal = mix(dir > 0.0 ? orange : ice, accent, 0.22);
-
-    // Multiplication catches existing ticks; additive light also reads on OLED black.
-    float glint = bezel * pulse * 0.85 + dragLight * bevel * 0.14;
-    float3 light = (silver * crest * 0.36 + sapphire * shoulder * 0.09) * disk;
-    light += metal * pulse * bezel * (lane * 0.38 + bevel * 0.24);
-    light += silver * head * env * bezel * bevel * 0.18;
-    light += mix(ice, accent, 0.12) * dragLight * bevel * 0.10;
-    col.rgb = clamp(col.rgb * half(1.0 + glint) + half3(light) * col.a,
+    float lift = bezel * surge + channel * counter * 0.55;
+    // Multiplication stokes what already glows; black stays black.
+    float boost = ring * packet * 0.32
+                + lift * (0.30 + 0.60 * halo)
+                + dragLight * 0.26;
+    // Addition is the incandescent bloom, gated by the sampled veins.
+    float3 light = ember * vein * (lift * 0.42 + ring * packet * 0.20
+                                 + dragLight * 0.22);
+    light += whiteGold * vein * bezel * head * env * 0.30;
+    light += ember * halo * (lift * 0.13 + dragLight * 0.05);
+    light += deepEmber * (lift * 0.11 + ring * crest * 0.13 + dragLight * 0.04);
+    col.rgb = clamp(col.rgb * half(1.0 + boost) + half3(light) * col.a,
                     half3(0.0), half3(col.a));
     return col;
 }
@@ -832,6 +783,126 @@ half4 main(float2 fragCoord) {
                 + bezel * sweep * 0.90
                 + gear * counterLobe * 0.34
                 + dragLight * 0.18;
+    col.rgb = clamp(col.rgb * half(1.0 + boost) + half3(light) * col.a,
+                    half3(0.0), half3(col.a));
+    return col;
+}
+"""
+
+/**
+ * SOLAR ECLIPSE (designed by SWE-2.1 XHigh):
+ * - Crisp pearlescent shockwave from exact touch origin + periodic harmonic coronal flare
+ * - Zero pow(), zero atan() seam, single child sample
+ */
+private const val SOLAR_ECLIPSE_AGSL = """
+uniform shader contents;
+uniform float2 uResolution;
+uniform float2 uOrigin;
+uniform float uProgress;
+uniform float uDir;
+uniform float uDrag;
+uniform float3 uAccent;
+
+float2 eclipseMul(float2 a, float2 b) {
+    return float2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+}
+
+half4 main(float2 fragCoord) {
+    float2 resolution = max(uResolution, float2(1.0));
+    float dim = max(min(resolution.x, resolution.y), 1.0);
+    float2 center = resolution * 0.5;
+    float2 rel = (fragCoord - center) / dim;
+    float radius = length(rel);
+    float2 radial = rel / max(radius, 0.0001);
+    float px = 1.0 / dim;
+    float p = clamp(uProgress, 0.0, 1.0);
+    float pull = clamp(uDrag, -1.0, 1.0);
+    float dir = uDir < 0.0 ? -1.0 : 1.0;
+    float env = smoothstep(0.0, 0.075, p)
+              * (1.0 - smoothstep(0.72, 1.0, p));
+
+    float2 fromTouch = fragCoord - uOrigin;
+    float distancePx = length(fromTouch);
+    float2 normal = fromTouch / max(distancePx, 1.0);
+    float reach = 0.50 + length(uOrigin - center) / dim;
+    float front = p * (reach + 0.07) * 1.32;
+    float wave = distancePx / dim - front;
+    float crestX = wave / (2.4 * px);
+    float echoX = (wave + 0.018) / (4.8 * px);
+    float haloX = (wave + 0.008) / 0.026;
+    float packetX = wave / 0.042;
+    float crest = exp(-(crestX * crestX)) * env;
+    float echo = exp(-(echoX * echoX)) * env;
+    float halo = exp(-(haloX * haloX)) * env;
+    float packet = exp(-(packetX * packetX)) * env;
+    float ripple = sin(wave * 165.0) * packet;
+
+    float2 sampleAt = clamp(
+        fragCoord - normal * (ripple * dim * 0.0015 + crest * 0.25),
+        float2(0.5),
+        resolution - float2(0.5)
+    );
+    half4 src = contents.eval(sampleAt);
+    half4 col = half4(src.r, src.g, src.b, src.a);
+
+    float2 originRel = uOrigin - center;
+    float originLength = length(originRel);
+    float2 start = originLength > 1.0
+                 ? originRel / max(originLength, 1.0)
+                 : float2(0.0, -1.0);
+    float travel = dir * 5.35 * p;
+    float2 heading = eclipseMul(start, float2(cos(travel), sin(travel)));
+
+    float2 gap = float2(
+        dot(radial, heading),
+        radial.y * heading.x - radial.x * heading.y
+    );
+    float head = exp((clamp(gap.x, -1.0, 1.0) - 1.0) * 560.0);
+    float2 behindA = eclipseMul(gap, float2(cos(0.12), dir * sin(0.12)));
+    float2 behindB = eclipseMul(gap, float2(cos(0.32), dir * sin(0.32)));
+    float2 behindC = eclipseMul(gap, float2(cos(0.62), dir * sin(0.62)));
+    float tailA = exp((clamp(behindA.x, -1.0, 1.0) - 1.0) * 180.0);
+    float tailB = exp((clamp(behindB.x, -1.0, 1.0) - 1.0) * 70.0);
+    float tailC = exp((clamp(behindC.x, -1.0, 1.0) - 1.0) * 34.0);
+    float flareHead = head * env;
+    float flareWake = (0.58 * tailA + 0.27 * tailB + 0.15 * tailC) * env;
+
+    float rim = smoothstep(0.330, 0.345, radius)
+              * (1.0 - smoothstep(0.470, 0.488, radius));
+    float lane = 1.0 - smoothstep(0.8 * px, 2.2 * px, abs(radius - 0.338));
+    float auraX = (radius - 0.370) / 0.048;
+    float aura = exp(-(auraX * auraX)) * rim;
+    float disk = 1.0 - smoothstep(0.488, 0.500, radius);
+
+    float2 z2 = eclipseMul(radial, radial);
+    float2 z3 = eclipseMul(z2, radial);
+    float2 z4 = eclipseMul(z2, z2);
+    float2 z7 = eclipseMul(z4, z3);
+    float filament = 0.62 + 0.38 * (0.60 * z3.x + 0.40 * z7.x);
+    float flare = (flareHead + 0.45 * flareWake) * lane * filament;
+
+    float side = smoothstep(-0.08, 0.45, rel.x * sign(pull));
+    float dragLight = abs(pull) * side * rim;
+
+    float3 silver = float3(0.91, 0.95, 1.0);
+    float3 paleGold = float3(1.0, 0.82, 0.48);
+    float3 waveColor = mix(silver, paleGold, 0.36);
+    float3 accent = clamp(uAccent, float3(0.0), float3(1.0));
+    float3 nextColor = mix(mix(silver, paleGold, 0.58), accent, 0.12);
+    float3 amber = float3(0.86, 0.42, 0.14);
+    float3 indigo = float3(0.23, 0.18, 0.48);
+    float3 prevColor = mix(mix(indigo, amber, 0.32), accent, 0.18);
+    float3 flareColor = dir > 0.0 ? nextColor : prevColor;
+
+    float waveLight = crest * 0.40 + echo * 0.14 + halo * 0.09;
+    float3 light = waveColor * (waveLight * disk);
+    light += flareColor * (flare * 0.46 + flareWake * aura * 0.15);
+    light += silver * (flareHead * lane * 0.14);
+    light += mix(flareColor, silver, 0.68)
+           * (dragLight * (lane * 0.12 + aura * 0.045));
+
+    float boost = rim * (halo * 0.20 + flare * 0.42 + dragLight * 0.12)
+                + disk * packet * 0.05;
     col.rgb = clamp(col.rgb * half(1.0 + boost) + half3(light) * col.a,
                     half3(0.0), half3(col.a));
     return col;

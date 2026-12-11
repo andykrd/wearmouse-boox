@@ -346,10 +346,15 @@ class MainActivity : ComponentActivity() {
                 onTurnPage = handleTurnPage,
                 onMediaPlayPause = { dispatchQuickMediaCommand(MediaCommand.PLAY_PAUSE) },
                 onMediaNextTrack = { dispatchQuickMediaCommand(MediaCommand.NEXT) },
-                onSelectBackground = { newBg ->
+                onSelectBackground = { newBg, newSimpleColor ->
                     autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
                     lastActivityTick++
-                    updateSettingsAndProfile { it.copy(readerBackground = newBg) }
+                    updateSettingsAndProfile {
+                        it.copy(
+                            readerBackground = newBg,
+                            simpleThemeColor = newSimpleColor
+                        )
+                    }
                     if (settings.hapticEnabled) hapticHelper.vibrateTurn(PageDirection.NEXT)
                 },
                 onCycleLayout = {
