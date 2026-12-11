@@ -8,7 +8,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -43,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -91,12 +91,12 @@ import com.andykrd.booxturner.model.RotaryStepAccumulator
 import com.andykrd.booxturner.model.SimpleThemeColor
 import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.shared.TapZoneLayout
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.tanh
@@ -367,26 +367,33 @@ fun ReaderScreen(
 
     val shaderProgress = remember { Animatable(0f) }
     val liveDrag = remember { Animatable(0f) }
-    val turnRipple = remember { Animatable(0f) }
     val turnScale = remember { Animatable(1f) }
     val bgDialAngle = remember { Animatable(0f) }
     val bgPopScale = remember { Animatable(1f) }
     val bgFlashAlpha = remember { Animatable(0f) }
     val mistPhase = remember { Animatable(0f) }
 
-    // Continuous smooth Bezel Engine: steady soft perimeter halo while bezel is engaged
-    // + uninterrupted continuous wheel/gear glide (zero per-click jumps or perimeter blinking).
+    // Continuous 60fps Bezel Flywheel Engine:
+    // - Steady, non-blinking perimeter halo stays lit while bezel is active (holds through slow
+    //   dragging or pauses on the rim; clears instantly on center tap/swipe or after 2.2s idle).
+    // - Gears/clouds spin continuously at a smooth mechanical cruise speed, smoothly accelerating
+    //   with flywheel inertia when you spin faster and coasting down softly on release.
     var bezelEngaged by remember { mutableStateOf(false) }
+    var rimTouchActive by remember { mutableStateOf(false) }
     var bezelActivityTick by remember { mutableLongStateOf(0L) }
     val bezelGlowAlpha = remember { Animatable(0f) }
-    var bezelTargetDial by remember { mutableFloatStateOf(0f) }
-    var bezelTargetMist by remember { mutableFloatStateOf(0f) }
-    var bezelAnimJob by remember { mutableStateOf<Job?>(null) }
+    var bezelDir by remember { mutableFloatStateOf(1f) }
+    var bezelBoostVel by remember { mutableFloatStateOf(0f) }
+    val latestMotionStyle by rememberUpdatedState(skin.motionStyle)
 
-    LaunchedEffect(bezelActivityTick) {
-        if (bezelActivityTick > 0L) {
+    LaunchedEffect(bezelActivityTick, rimTouchActive) {
+        if (rimTouchActive) {
             bezelEngaged = true
-            delay(550L)
+        } else if (bezelActivityTick > 0L) {
+            bezelEngaged = true
+            delay(2_200L)
+            bezelEngaged = false
+        } else {
             bezelEngaged = false
         }
     }
@@ -396,10 +403,37 @@ fun ReaderScreen(
             bezelGlowAlpha.animateTo(
                 targetValue = if (bezelEngaged) 1f else 0f,
                 animationSpec = tween(
-                    durationMillis = if (bezelEngaged) 160 else 380,
+                    durationMillis = if (bezelEngaged) 180 else 420,
                     easing = FastOutSlowInEasing
                 )
             )
+        }
+        if (bezelEngaged) {
+            var lastNanos = 0L
+            while (true) {
+                val frameNanos = withFrameNanos { it }
+                if (lastNanos != 0L) {
+                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    val decay = exp((-4.2f * dt).toDouble()).toFloat()
+                    bezelBoostVel *= decay
+                    when (latestMotionStyle) {
+                        SkinMotionStyle.ROTARY_DIAL -> {
+                            val speedDegPerSec = bezelDir * 18f + bezelBoostVel
+                            bgDialAngle.snapTo(bgDialAngle.value + speedDegPerSec * dt)
+                        }
+
+                        SkinMotionStyle.ZEN_MIST -> {
+                            val speedPhasePerSec = bezelDir * 0.14f + bezelBoostVel * 0.006f
+                            mistPhase.snapTo(mistPhase.value + speedPhasePerSec * dt)
+                        }
+
+                        else -> Unit
+                    }
+                }
+                lastNanos = frameNanos
+            }
+        } else {
+            bezelBoostVel = 0f
         }
     }
 
@@ -460,13 +494,6 @@ fun ReaderScreen(
                     animationSpec = tween(durationMillis = shaderDurationMs, easing = shaderEasing)
                 )
                 shaderProgress.snapTo(0f)
-            }
-            launch(NormalMotionScale) {
-                turnRipple.snapTo(0f)
-                turnRipple.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
-                )
             }
             launch(NormalMotionScale) {
                 // Subtle restrained micro-bounce scaled per skin (no abrupt pop)
@@ -626,10 +653,18 @@ fun ReaderScreen(
                 if (overlayMode == ReaderOverlayMode.NORMAL && (!settings.rotaryEnabled || hudOverlayLock)) {
                     return@onRotaryScrollEvent false
                 }
-                // Enter smooth continuous bezel session & refresh steady perimeter halo timer
-                if (!bezelEngaged) {
-                    bezelTargetDial = bgDialAngle.value
-                    bezelTargetMist = mistPhase.value
+                // Enter continuous Bezel Flywheel session & refresh steady perimeter halo
+                val effectiveDelta = GestureClassifier.effectiveRotaryDelta(
+                    rawVerticalScrollPixels = event.verticalScrollPixels,
+                    inverted = settings.invertDirection
+                )
+                if (effectiveDelta != 0f) {
+                    val newDir = if (effectiveDelta < 0f) -1f else 1f
+                    if (newDir != bezelDir) {
+                        bezelDir = newDir
+                        bezelBoostVel = 0f
+                    }
+                    bezelBoostVel = (bezelBoostVel + effectiveDelta * 1.45f).coerceIn(-165f, 165f)
                 }
                 bezelActivityTick++
                 if (!lastTurnWasBezel) {
@@ -640,39 +675,6 @@ fun ReaderScreen(
                         liveDrag.snapTo(0f)
                         bgFlashAlpha.snapTo(0f)
                     }
-                }
-                val effectiveDelta = GestureClassifier.effectiveRotaryDelta(
-                    rawVerticalScrollPixels = event.verticalScrollPixels,
-                    inverted = settings.invertDirection
-                )
-                // ALWAYS drive continuous buttery-smooth gear/mist glide from every bezel tick,
-                // completely decoupled from discrete page-turn clicks & cooldown.
-                when (skin.motionStyle) {
-                    SkinMotionStyle.ROTARY_DIAL -> {
-                        bezelTargetDial += effectiveDelta * 0.22f
-                        val target = bezelTargetDial
-                        bezelAnimJob?.cancel()
-                        bezelAnimJob = animScope.launch {
-                            bgDialAngle.animateTo(
-                                targetValue = target,
-                                animationSpec = tween(durationMillis = 90, easing = LinearOutSlowInEasing)
-                            )
-                        }
-                    }
-
-                    SkinMotionStyle.ZEN_MIST -> {
-                        bezelTargetMist += effectiveDelta * 0.0038f
-                        val target = bezelTargetMist
-                        bezelAnimJob?.cancel()
-                        bezelAnimJob = animScope.launch {
-                            mistPhase.animateTo(
-                                targetValue = target,
-                                animationSpec = tween(durationMillis = 100, easing = LinearOutSlowInEasing)
-                            )
-                        }
-                    }
-
-                    else -> Unit
                 }
                 val dir = rotaryAccumulator.onScroll(
                     deltaPx = effectiveDelta,
@@ -963,11 +965,25 @@ fun ReaderScreen(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startPos = down.position
                         val downTimeMs = down.uptimeMillis
+                        val centerX = size.width * 0.5f
+                        val centerY = size.height * 0.5f
+                        val minDim = minOf(size.width, size.height).toFloat().coerceAtLeast(1f)
+                        val startRadiusRatio = hypot(startPos.x - centerX, startPos.y - centerY) / (minDim * 0.5f)
+                        val isRimEdgeTouch = startRadiusRatio >= 0.82f &&
+                            (latestOverlayMode == ReaderOverlayMode.THEME_TEST ||
+                                (latestOverlayMode == ReaderOverlayMode.NORMAL && latestSettings.rotaryEnabled && !latestHudOverlayLock))
+                        var rimActivatedThisGesture = false
+                        if (!isRimEdgeTouch && bezelEngaged) {
+                            // Touching the center exits Bezel Mode immediately for crisp tap/swipe
+                            bezelEngaged = false
+                            bezelBoostVel = 0f
+                        }
                         var maxDragDist = 0f
                         var swipeFired = false
                         var pageSwipeDirection: PageDirection? = null
                         var multiTouchCancelled = false
 
+                        try {
                         while (true) {
                             val event = awaitPointerEvent()
                             if (event.changes.count { it.pressed } >= 2) {
@@ -1036,6 +1052,14 @@ fun ReaderScreen(
                             val effectiveSwipes = isTestMode || curSwipes
                             val effectiveTaps = isTestMode || curTaps
                             val holdElapsedMs = (change.uptimeMillis - downTimeMs).coerceAtLeast(0L)
+                            if (isRimEdgeTouch && !rimActivatedThisGesture) {
+                                val curRadiusRatio = hypot(change.position.x - centerX, change.position.y - centerY) / (minDim * 0.5f)
+                                if (curRadiusRatio >= 0.78f && (dist > 10f || holdElapsedMs >= 160L)) {
+                                    rimActivatedThisGesture = true
+                                    rimTouchActive = true
+                                    lastTurnWasBezel = true
+                                }
+                            }
 
                             // Continuous interactive follow: NEVER snap back while the finger is still
                             // moving on the glass (even after the page-turn threshold has fired!).
@@ -1202,6 +1226,11 @@ fun ReaderScreen(
                                 break
                             }
                         }
+                        } finally {
+                            if (rimActivatedThisGesture) {
+                                rimTouchActive = false
+                            }
+                        }
                     }
                 }
         ) {
@@ -1210,16 +1239,10 @@ fun ReaderScreen(
                     .fillMaxSize()
                     .alpha(pageSurfaceAlpha)
             ) {
-                // Subtle OLED border ring + ripple pulse for directional feedback
+                // Subtle OLED border ring & steady Bezel halo
                 val primaryGlyphColor = skin.primaryColor
                 val secondaryGlyphColor = skin.secondaryColor
                 val dividerLineColor = Color(0xFF334155)
-                val rippleProgress = turnRipple.value
-                val rippleColor = if (lastDirection == PageDirection.PREVIOUS) {
-                    skin.prevFlashColor
-                } else {
-                    skin.nextFlashColor
-                }
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     if (showTapZones) {
                         when (settings.tapZoneLayout) {
@@ -1256,41 +1279,9 @@ fun ReaderScreen(
                             }
                         }
                     }
-                    val useShaderEffects = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shaderPreset != SkinShaderPreset.NONE
-                    if (!useShaderEffects && rippleProgress in 0.01f..0.99f) {
-                        val minRadius = size.minDimension * 0.16f
-                        val maxRadius = size.minDimension * 0.48f
-                        val radius = minRadius + (maxRadius - minRadius) * rippleProgress
-                        drawCircle(
-                            color = rippleColor.copy(alpha = 0.70f * (1f - rippleProgress)),
-                            radius = radius,
-                            center = turnOrigin,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                width = 4.5f * (1f - rippleProgress) + 1.5f
-                            )
-                        )
-                        if (skin.motionStyle == SkinMotionStyle.ROTARY_DIAL) {
-                            val dirSign = if (lastDirection == PageDirection.PREVIOUS) -1f else 1f
-                            val inset = 10f
-                            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-                            val startAngle = -90f + dirSign * (rippleProgress * 220f)
-                            drawArc(
-                                color = rippleColor.copy(alpha = 0.85f * (1f - rippleProgress)),
-                                startAngle = startAngle,
-                                sweepAngle = dirSign * 95f,
-                                useCenter = false,
-                                topLeft = Offset(inset, inset),
-                                size = arcSize,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                    width = 6f,
-                                    cap = StrokeCap.Round
-                                )
-                            )
-                        }
-                    }
                     val bezelHalo = bezelGlowAlpha.value
                     if (bezelHalo > 0.005f) {
-                        // Steady, non-blinking Bezel Mode perimeter halo while spinning the rim
+                        // Steady, non-blinking Bezel Mode perimeter halo while rim is engaged
                         drawCircle(
                             color = skin.nextFlashColor.copy(alpha = 0.16f * bezelHalo),
                             radius = size.minDimension / 2f - 6f,
