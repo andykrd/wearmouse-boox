@@ -70,9 +70,17 @@
 
 ## Backlog (Next Milestones / `v1.0.0+`)
 - **Spotify Web API integration (Chromecast / Spotify Connect + Reading Playlist save):**
-  - Re-expose the already-built PKCE auth card (`PhoneSpotifyAuthHelper.kt`) in Phone Companion and wire `SpotifyConnectClient.kt` on Watch as an automatic fallback whenever `MediaSession` on the phone sleeps during Chromecast casting (~200ms cloud `Next`/`Pause` + always-fresh album art even with phone screen off).
-  - Add a **right-middle (`3:00`) `[+]` / `[♥]` button in HUD** to save the currently playing track straight into Liked Songs or a user-selected **Reading Playlist** configured in Settings (`PUT /v1/me/tracks` or `POST /v1/playlists/{id}/tracks`).
+  - Re-expose the PKCE auth card (`PhoneSpotifyAuthHelper.kt`) in Phone Companion and wire `SpotifyConnectClient.kt` on Watch as a reliable fallback whenever phone `MediaSession` sleeps during Chromecast casting (instant cloud `Next`/`Pause` + always-fresh album art even with phone screen off).
+  - Add a **`[♥]` / `[+]` save-track button** (in the bottom music row or Media screen, since `3:00` is now the Theme Picker) to save the current track into Liked Songs or a chosen **Reading Playlist** (`PUT /v1/me/tracks` / `POST /v1/playlists/{id}/tracks`).
+- **Multi-device & cross-watch compatibility (`v1.0.0` polish):**
+  - Test & tune layouts/scaling across different Wear OS watch sizes/shapes (Pixel Watch, Galaxy Watch 4/5/6/7/Ultra, TicWatch, Wear OS 3–6, API 30–32 fallback without AGSL `RuntimeShader`).
+  - Expand host device presets & smart auto-detection beyond Onyx Boox Go 7 (iPad/Kindle app, Android tablets, PocketBook, Kobo, PC/Mac presentation clicker / PDF reader profiles + optional mouse/scroll or custom key bindings).
+- **Clean battery profiling (without Wi-Fi ADB):**
+  - Measure real 30–60 min reading drain via `dumpsys batterystats` after turning Wireless Debugging OFF (`app` vs Bluetooth HID vs screen-on baseline) and optimize wake locks / sensor / recomposition budget if needed.
+- **Claude Fable 5.2 High `watchface-kit` + Theme Upgrades (next Devin quota reset):**
+  - Build persistent `skia-python` preview + AGSL compiler check toolkit (`watchface-kit`) + concise `docs/WATCHFACE_SDK.md` (~30–40% less quota per skin).
+  - Redesign **`Solar Eclipse`** (replacing SWE-2.1 v1) and optionally elevate remaining skins with **Claude Fable 5.2 High**.
 - **Release `v1.0.0` prep:**
-  - Clean `README.md` with setup instructions (Boox Go 7 / Kindle / Kobo / other e-readers + Wear OS watches), screenshots, and signed release APK builds.
+  - Clean `README.md` with setup instructions, Wear OS & Boox/multi-device guide, screenshots/GIFs, and signed release APK builds.
 - **Separate future project in `Projects/Android/` (keep out of Boox Turner):**
   - Standalone Wear OS quick voice-note recorder → Whisper/transcription → Obsidian vault.
