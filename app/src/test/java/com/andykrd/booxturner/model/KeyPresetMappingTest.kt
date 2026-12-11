@@ -80,4 +80,14 @@ class KeyPresetMappingTest {
             resolvePageAction(PageDirection.PREVIOUS, KeyPreset.SPACE)
         )
     }
+
+    @Test
+    fun keyPresetLabelReflectsSwappedState() {
+        assertEquals("Volume (Dn/Up)", KeyPreset.VOLUME.labelFor(false))
+        assertEquals("Volume (Up/Dn)", KeyPreset.VOLUME.labelFor(true))
+        assertEquals("Page (Dn/Up)", KeyPreset.PAGE.labelFor(false))
+        assertEquals("Page (Up/Dn)", KeyPreset.PAGE.labelFor(true))
+        assertEquals("Arrows (→/←)", KeyPreset.ARROWS_LR.labelFor(false))
+        assertEquals("Arrows (←/→)", KeyPreset.ARROWS_LR.labelFor(true))
+    }
 }

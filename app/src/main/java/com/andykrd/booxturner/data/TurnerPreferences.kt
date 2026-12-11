@@ -56,6 +56,7 @@ class TurnerPreferences(context: Context) {
         return TurnerSettings(
             controlMode = ControlMode.entries.firstOrNull { it.name == modeName } ?: ControlMode.SWIPES,
             keyPreset = KeyPreset.entries.firstOrNull { it.name == presetName } ?: KeyPreset.VOLUME,
+            swapKeys = prefs.getBoolean(KEY_SWAP_KEYS, false),
             invertDirection = prefs.getBoolean(KEY_INVERT, false),
             rotaryEnabled = prefs.getBoolean(KEY_ROTARY, true),
             tapZoneLayout = TapZoneLayout.entries.firstOrNull { it.name == tapLayoutName } ?: TapZoneLayout.LEFT_RIGHT,
@@ -81,6 +82,7 @@ class TurnerPreferences(context: Context) {
         prefs.edit()
             .putString(KEY_CONTROL_MODE, updated.controlMode.name)
             .putString(KEY_KEY_PRESET, updated.keyPreset.name)
+            .putBoolean(KEY_SWAP_KEYS, updated.swapKeys)
             .putBoolean(KEY_INVERT, updated.invertDirection)
             .putBoolean(KEY_ROTARY, updated.rotaryEnabled)
             .putString(KEY_TAP_LAYOUT, updated.tapZoneLayout.name)
@@ -103,6 +105,7 @@ class TurnerPreferences(context: Context) {
         private const val PREFS_NAME = "boox_turner_prefs"
         private const val KEY_CONTROL_MODE = "control_mode"
         private const val KEY_KEY_PRESET = "key_preset"
+        private const val KEY_SWAP_KEYS = "swap_keys"
         private const val KEY_INVERT = "invert_direction"
         private const val KEY_ROTARY = "rotary_enabled"
         private const val KEY_TAP_LAYOUT = "tap_zone_layout"

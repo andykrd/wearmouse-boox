@@ -14,7 +14,8 @@ data class DeviceProfile(
     val keyPreset: KeyPreset,
     val invertDirection: Boolean,
     val rotaryEnabled: Boolean,
-    val tapZoneLayout: TapZoneLayout = TapZoneLayout.LEFT_RIGHT
+    val tapZoneLayout: TapZoneLayout = TapZoneLayout.LEFT_RIGHT,
+    val swapKeys: Boolean = false
 )
 
 object DeviceProfileCodec {
@@ -22,6 +23,7 @@ object DeviceProfileCodec {
     private const val FIELD_DEVICE_NAME = "deviceName"
     private const val FIELD_CONTROL_MODE = "controlMode"
     private const val FIELD_KEY_PRESET = "keyPreset"
+    private const val FIELD_SWAP_KEYS = "swapKeys"
     private const val FIELD_INVERT_DIRECTION = "invertDirection"
     private const val FIELD_ROTARY_ENABLED = "rotaryEnabled"
     private const val FIELD_TAP_ZONE_LAYOUT = "tapZoneLayout"
@@ -36,6 +38,7 @@ object DeviceProfileCodec {
                 put(FIELD_DEVICE_NAME, profile.deviceName)
                 put(FIELD_CONTROL_MODE, profile.controlMode.name)
                 put(FIELD_KEY_PRESET, profile.keyPreset.name)
+                put(FIELD_SWAP_KEYS, profile.swapKeys)
                 put(FIELD_INVERT_DIRECTION, profile.invertDirection)
                 put(FIELD_ROTARY_ENABLED, profile.rotaryEnabled)
                 put(FIELD_TAP_ZONE_LAYOUT, profile.tapZoneLayout.name)
@@ -76,7 +79,8 @@ object DeviceProfileCodec {
                 invertDirection = item.optBoolean(FIELD_INVERT_DIRECTION, false),
                 rotaryEnabled = item.optBoolean(FIELD_ROTARY_ENABLED, true),
                 tapZoneLayout = TapZoneLayout.entries.firstOrNull { it.name == tapZoneLayoutName }
-                    ?: TapZoneLayout.LEFT_RIGHT
+                    ?: TapZoneLayout.LEFT_RIGHT,
+                swapKeys = item.optBoolean(FIELD_SWAP_KEYS, false)
             )
             result[address] = profile
         }

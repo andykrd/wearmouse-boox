@@ -159,6 +159,7 @@ class MainActivity : ComponentActivity() {
                 current.copy(
                     controlMode = existingProfile.controlMode,
                     keyPreset = existingProfile.keyPreset,
+                    swapKeys = existingProfile.swapKeys,
                     invertDirection = existingProfile.invertDirection,
                     rotaryEnabled = existingProfile.rotaryEnabled,
                     tapZoneLayout = existingProfile.tapZoneLayout,
@@ -184,7 +185,8 @@ class MainActivity : ComponentActivity() {
                 keyPreset = settings.keyPreset,
                 invertDirection = settings.invertDirection,
                 rotaryEnabled = settings.rotaryEnabled,
-                tapZoneLayout = settings.tapZoneLayout
+                tapZoneLayout = settings.tapZoneLayout,
+                swapKeys = settings.swapKeys
             )
         )
     }
@@ -265,7 +267,7 @@ class MainActivity : ComponentActivity() {
             val action = resolvePageAction(
                 direction = direction,
                 preset = settings.keyPreset,
-                inverted = false
+                inverted = settings.swapKeys
             )
             val sent = hidManager.sendAction(action)
             if (settings.hapticEnabled) {

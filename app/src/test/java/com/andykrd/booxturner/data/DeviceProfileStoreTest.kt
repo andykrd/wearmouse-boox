@@ -19,7 +19,8 @@ class DeviceProfileStoreTest {
             keyPreset = KeyPreset.VOLUME,
             invertDirection = false,
             rotaryEnabled = true,
-            tapZoneLayout = TapZoneLayout.LEFT_RIGHT
+            tapZoneLayout = TapZoneLayout.LEFT_RIGHT,
+            swapKeys = true
         )
         val macBook = DeviceProfile(
             address = "11:22:33:44:55:66",
@@ -28,7 +29,8 @@ class DeviceProfileStoreTest {
             keyPreset = KeyPreset.ARROWS_LR,
             invertDirection = true,
             rotaryEnabled = false,
-            tapZoneLayout = TapZoneLayout.TOP_BOTTOM
+            tapZoneLayout = TapZoneLayout.TOP_BOTTOM,
+            swapKeys = false
         )
 
         val encoded = DeviceProfileCodec.encodeMap(
@@ -73,6 +75,7 @@ class DeviceProfileStoreTest {
         assertTrue(go7.invertDirection)
         assertFalse(go7.rotaryEnabled)
         assertEquals(TapZoneLayout.LEFT_RIGHT, go7.tapZoneLayout)
+        assertFalse(go7.swapKeys)
 
         val kindle = decoded.getValue("11:22:33:44:55:66")
         assertEquals("11:22:33:44:55:66", kindle.address)
@@ -82,6 +85,7 @@ class DeviceProfileStoreTest {
         assertFalse(kindle.invertDirection)
         assertTrue(kindle.rotaryEnabled)
         assertEquals(TapZoneLayout.LEFT_RIGHT, kindle.tapZoneLayout)
+        assertFalse(kindle.swapKeys)
     }
 
     @Test

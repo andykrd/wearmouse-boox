@@ -22,12 +22,14 @@ enum class BackButtonMode(val label: String) {
     fun next(): BackButtonMode = entries[(ordinal + 1) % entries.size]
 }
 
-enum class KeyPreset(val label: String, val shortLabel: String) {
-    VOLUME("Volume (Dn/Up)", "Vol"),
-    PAGE("Page (Dn/Up)", "Pg"),
-    ARROWS_LR("Arrows (→/←)", "←→"),
-    ARROWS_UD("Arrows (↓/↑)", "↑↓"),
-    SPACE("Space / Back", "Spc");
+enum class KeyPreset(val label: String, val swappedLabel: String, val shortLabel: String) {
+    VOLUME("Volume (Dn/Up)", "Volume (Up/Dn)", "Vol"),
+    PAGE("Page (Dn/Up)", "Page (Up/Dn)", "Pg"),
+    ARROWS_LR("Arrows (→/←)", "Arrows (←/→)", "←→"),
+    ARROWS_UD("Arrows (↓/↑)", "Arrows (↑/↓)", "↑↓"),
+    SPACE("Space / Back", "Back / Space", "Spc");
+
+    fun labelFor(swapped: Boolean): String = if (swapped) swappedLabel else label
 
     fun next(): KeyPreset = entries[(ordinal + 1) % entries.size]
 }
@@ -91,6 +93,7 @@ object HidScanCodes {
 data class TurnerSettings(
     val controlMode: ControlMode = ControlMode.SWIPES,
     val keyPreset: KeyPreset = KeyPreset.VOLUME,
+    val swapKeys: Boolean = false,
     val invertDirection: Boolean = false,
     val rotaryEnabled: Boolean = true,
     val tapZoneLayout: TapZoneLayout = TapZoneLayout.LEFT_RIGHT,

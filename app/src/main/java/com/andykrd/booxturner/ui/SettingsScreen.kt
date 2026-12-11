@@ -128,9 +128,26 @@ fun SettingsScreen(
                         onUpdateSettings { it.copy(keyPreset = it.keyPreset.next()) }
                     },
                     label = { Text("Boox keys", fontWeight = FontWeight.Medium) },
-                    secondaryLabel = { Text(settings.keyPreset.label, color = Color(0xFF38BDF8)) },
+                    secondaryLabel = { Text(settings.keyPreset.labelFor(settings.swapKeys), color = Color(0xFF38BDF8)) },
                     icon = { Icon(painterResource(R.drawable.ic_keyboard), contentDescription = null) },
                     colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))
+                )
+            }
+
+            item {
+                ToggleChip(
+                    modifier = Modifier.fillMaxWidth(),
+                    checked = settings.swapKeys,
+                    onCheckedChange = { checked ->
+                        onUpdateSettings { it.copy(swapKeys = checked) }
+                    },
+                    label = { Text("Swap Boox keys") },
+                    secondaryLabel = { Text("Flip Vol/Pg/Arrow keys") },
+                    toggleControl = { Switch(checked = settings.swapKeys) },
+                    colors = ToggleChipDefaults.toggleChipColors(
+                        uncheckedStartBackgroundColor = Color(0xFF111827),
+                        uncheckedEndBackgroundColor = Color(0xFF111827)
+                    )
                 )
             }
 
@@ -165,8 +182,8 @@ fun SettingsScreen(
                     onCheckedChange = { checked ->
                         onUpdateSettings { it.copy(invertDirection = checked) }
                     },
-                    label = { Text("Invert direction") },
-                    secondaryLabel = { Text("Swap Next / Prev") },
+                    label = { Text("Invert swipes") },
+                    secondaryLabel = { Text("← Next · → Prev (swipes/bezel)") },
                     toggleControl = { Switch(checked = settings.invertDirection) },
                     colors = ToggleChipDefaults.toggleChipColors(
                         uncheckedStartBackgroundColor = Color(0xFF111827),
