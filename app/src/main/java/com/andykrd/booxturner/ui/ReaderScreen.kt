@@ -97,7 +97,6 @@ private val NormalMotionScale = object : MotionDurationScale {
 private enum class SkinMotionStyle {
     RIPPLE_ONLY,
     ROTARY_DIAL,    // Cyber Neon & Retro Terminal: outer scale bezel clicks CW/CCW + sweeping arc
-    KINETIC_BURST,  // Graffiti Street: snappy rim scale pop + playful tilt + bright color burst
     ZEN_MIST        // E-Ink Zen: drifting translucent ink clouds + soft sumi-e breath
 }
 
@@ -139,18 +138,6 @@ private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) 
         dialStepDegrees = 15f
     )
 
-    ReaderBackground.GRAFFITI_STREET -> ReaderSkinStyle(
-        bgDrawableRes = R.drawable.bg_skin_graffiti_street,
-        primaryColor = Color(0xFFF8FAFC),
-        secondaryColor = Color(0xFFCBD5E1),
-        nextFlashColor = Color(0xFFFB923C),
-        prevFlashColor = Color(0xFFF43F5E),
-        ringIdleColor = Color.Transparent,
-        fontFamily = FontFamily.SansSerif,
-        bouncePeakScale = 1.24f,
-        motionStyle = SkinMotionStyle.KINETIC_BURST
-    )
-
     ReaderBackground.RETRO_TERMINAL -> ReaderSkinStyle(
         bgDrawableRes = R.drawable.bg_skin_retro_terminal,
         primaryColor = Color(0xFF4ADE80),
@@ -176,7 +163,7 @@ fun ReaderScreen(
     mediaArtist: String = "",
     albumArtBytes: ByteArray? = null,
     externalTurnEvent: Pair<Long, PageDirection>? = null,
-    onTurnPage: (PageDirection) -> Boolean,
+    onTurnPage: (PageDirection, Boolean) -> Boolean,
     onMediaPlayPause: () -> Unit,
     onMediaNextTrack: () -> Unit,
     onCycleLayout: () -> Unit = {},
@@ -206,11 +193,13 @@ fun ReaderScreen(
     var surfaceSizePx by remember { mutableStateOf(Size(480f, 480f)) }
     var turnOrigin by remember { mutableStateOf(Offset(240f, 240f)) }
     var lastTurnWasSwipe by remember { mutableStateOf(false) }
+    var lastTurnWasBezel by remember { mutableStateOf(false) }
 
     LaunchedEffect(externalTurnEvent) {
         if (externalTurnEvent != null) {
             turnOrigin = Offset(surfaceSizePx.width * 0.5f, surfaceSizePx.height * 0.5f)
             lastTurnWasSwipe = false
+            lastTurnWasBezel = false
             lastDirection = externalTurnEvent.second
             lastTurnCounter++
         }
@@ -235,38 +224,40 @@ fun ReaderScreen(
             flashActive = true
             val dirSign = if (lastDirection == PageDirection.PREVIOUS) -1f else 1f
             val wasSwipe = lastTurnWasSwipe
-            val shaderDurationMs = when (settings.readerBackground) {
-                ReaderBackground.EINK_ZEN -> 860
-                ReaderBackground.RETRO_TERMINAL -> 840
-                ReaderBackground.CYBER_NEON -> 760
-                ReaderBackground.GRAFFITI_STREET -> 720
-                else -> 620
-            }
-            launch(NormalMotionScale) {
-                shaderProgress.snapTo(0.004f)
-                shaderProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = shaderDurationMs, easing = FastOutSlowInEasing)
-                )
-                shaderProgress.snapTo(0f)
-            }
-            launch(NormalMotionScale) {
-                turnRipple.snapTo(0f)
-                turnRipple.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
-                )
-            }
-            launch(NormalMotionScale) {
-                // Smooth acceleration out and spring settle — never a jarring teleport snapTo
-                turnScale.animateTo(
-                    targetValue = 1.10f,
-                    animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing)
-                )
-                turnScale.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 320f)
-                )
+            val wasBezel = lastTurnWasBezel
+            if (!wasBezel) {
+                val shaderDurationMs = when (settings.readerBackground) {
+                    ReaderBackground.EINK_ZEN -> 860
+                    ReaderBackground.RETRO_TERMINAL -> 840
+                    ReaderBackground.CYBER_NEON -> 760
+                    else -> 620
+                }
+                launch(NormalMotionScale) {
+                    shaderProgress.snapTo(0.004f)
+                    shaderProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = shaderDurationMs, easing = FastOutSlowInEasing)
+                    )
+                    shaderProgress.snapTo(0f)
+                }
+                launch(NormalMotionScale) {
+                    turnRipple.snapTo(0f)
+                    turnRipple.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch(NormalMotionScale) {
+                    // Smooth acceleration out and spring settle — never a jarring teleport snapTo
+                    turnScale.animateTo(
+                        targetValue = 1.10f,
+                        animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing)
+                    )
+                    turnScale.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 320f)
+                    )
+                }
             }
             when (skin.motionStyle) {
                 SkinMotionStyle.ROTARY_DIAL -> {
@@ -274,36 +265,27 @@ fun ReaderScreen(
                         launch(NormalMotionScale) {
                             bgDialAngle.animateTo(
                                 targetValue = bgDialAngle.value + dirSign * skin.dialStepDegrees,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 190f)
+                                animationSpec = spring(
+                                    dampingRatio = if (wasBezel) 0.85f else 0.78f,
+                                    stiffness = if (wasBezel) 230f else 190f
+                                )
                             )
                         }
                     }
                 }
 
-                SkinMotionStyle.KINETIC_BURST -> {
-                    // Rock-solid graffiti artwork: gentle smooth breath only (zero crooked tilt/jump)
-                    launch(NormalMotionScale) {
-                        bgPopScale.animateTo(
-                            targetValue = 1.018f,
-                            animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                        )
-                        bgPopScale.animateTo(
-                            targetValue = 1f,
-                            animationSpec = spring(dampingRatio = 0.80f, stiffness = 200f)
-                        )
-                    }
-                }
-
                 SkinMotionStyle.ZEN_MIST -> {
-                    launch(NormalMotionScale) {
-                        bgPopScale.animateTo(
-                            targetValue = 1.018f,
-                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                        )
-                        bgPopScale.animateTo(
-                            targetValue = 1f,
-                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 170f)
-                        )
+                    if (!wasBezel) {
+                        launch(NormalMotionScale) {
+                            bgPopScale.animateTo(
+                                targetValue = 1.018f,
+                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                            )
+                            bgPopScale.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 170f)
+                            )
+                        }
                     }
                     if (!wasSwipe) {
                         launch(NormalMotionScale) {
@@ -317,7 +299,7 @@ fun ReaderScreen(
 
                 SkinMotionStyle.RIPPLE_ONLY -> Unit
             }
-            delay(280L)
+            delay(if (wasBezel) 160L else 280L)
             flashActive = false
         }
     }
@@ -424,9 +406,10 @@ fun ReaderScreen(
                 if (dir != null) {
                     turnOrigin = Offset(surfaceSizePx.width * 0.5f, surfaceSizePx.height * 0.5f)
                     lastTurnWasSwipe = false
+                    lastTurnWasBezel = true
                     lastDirection = dir
                     lastTurnCounter++
-                    onTurnPage(dir)
+                    onTurnPage(dir, true)
                 } else {
                     // Direct continuous micro-rotation in exact bezel direction (zero opposing snap-back)
                     when (skin.motionStyle) {
@@ -502,7 +485,6 @@ fun ReaderScreen(
 
                     ReaderBackground.EINK_ZEN,
                     ReaderBackground.CYBER_NEON,
-                    ReaderBackground.GRAFFITI_STREET,
                     ReaderBackground.RETRO_TERMINAL -> {
                         skin.bgDrawableRes?.let { drawableRes ->
                             val dragVal = liveDrag.value
@@ -511,9 +493,7 @@ fun ReaderScreen(
                                 else -> 0f
                             }
                             val bgScale = when (skin.motionStyle) {
-                                SkinMotionStyle.KINETIC_BURST -> bgPopScale.value
                                 SkinMotionStyle.ZEN_MIST -> bgPopScale.value * 1.035f
-                                SkinMotionStyle.ROTARY_DIAL -> 1f
                                 else -> 1f
                             }
                             val bgShiftX = when (skin.motionStyle) {
@@ -804,9 +784,10 @@ fun ReaderScreen(
                                                 (startPos.y + change.position.y) * 0.5f
                                             )
                                             lastTurnWasSwipe = true
+                                            lastTurnWasBezel = false
                                             lastDirection = swipeDir
                                             lastTurnCounter++
-                                            latestOnTurnPage(swipeDir)
+                                            latestOnTurnPage(swipeDir, false)
                                         }
                                     }
                                 }
@@ -879,9 +860,10 @@ fun ReaderScreen(
                                         )
                                         turnOrigin = startPos
                                         lastTurnWasSwipe = false
+                                        lastTurnWasBezel = false
                                         lastDirection = tapDir
                                         lastTurnCounter++
-                                        latestOnTurnPage(tapDir)
+                                        latestOnTurnPage(tapDir, false)
                                     }
                                 }
                                 break
@@ -1547,7 +1529,7 @@ fun ReaderScreenSwipesPreview() {
             connectionState = ConnectionState.Connected("AA:BB:CC", "BOOX Go 7"),
             settings = TurnerSettings(controlMode = ControlMode.SWIPES, keyPreset = KeyPreset.VOLUME),
             isMediaPlaying = true,
-            onTurnPage = { true },
+            onTurnPage = { _, _ -> true },
             onMediaPlayPause = {},
             onMediaNextTrack = {},
             onOpenDevices = {},
@@ -1565,7 +1547,7 @@ fun ReaderScreenTapsPreview() {
             connectionState = ConnectionState.Connected("AA:BB:CC", "BOOX Go 7"),
             settings = TurnerSettings(controlMode = ControlMode.TAPS, keyPreset = KeyPreset.PAGE),
             isMediaPlaying = false,
-            onTurnPage = { true },
+            onTurnPage = { _, _ -> true },
             onMediaPlayPause = {},
             onMediaNextTrack = {},
             onOpenDevices = {},

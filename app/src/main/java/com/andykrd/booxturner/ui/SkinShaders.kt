@@ -23,7 +23,6 @@ internal enum class SkinShaderPreset {
     CYBER_NEON,
     RETRO_TERMINAL,
     EINK_ZEN,
-    GRAFFITI_STREET,
     GLASS_RIPPLE
 }
 
@@ -31,7 +30,6 @@ internal fun resolveShaderPreset(bg: ReaderBackground): SkinShaderPreset = when 
     ReaderBackground.CYBER_NEON -> SkinShaderPreset.CYBER_NEON
     ReaderBackground.RETRO_TERMINAL -> SkinShaderPreset.RETRO_TERMINAL
     ReaderBackground.EINK_ZEN -> SkinShaderPreset.EINK_ZEN
-    ReaderBackground.GRAFFITI_STREET -> SkinShaderPreset.GRAFFITI_STREET
     ReaderBackground.AMOLED_BLACK -> SkinShaderPreset.NONE
     ReaderBackground.ALBUM_ART,
     ReaderBackground.MIDNIGHT_AURORA,
@@ -122,7 +120,6 @@ internal class SkinShaderPool {
         SkinShaderPreset.CYBER_NEON -> CYBER_NEON_AGSL
         SkinShaderPreset.RETRO_TERMINAL -> RETRO_TERMINAL_AGSL
         SkinShaderPreset.EINK_ZEN -> EINK_ZEN_AGSL
-        SkinShaderPreset.GRAFFITI_STREET -> GRAFFITI_STREET_AGSL
         SkinShaderPreset.GLASS_RIPPLE -> GLASS_RIPPLE_AGSL
         SkinShaderPreset.NONE -> GLASS_RIPPLE_AGSL
     }
@@ -331,78 +328,6 @@ half4 main(float2 fragCoord) {
     float dragBreath = abs(uDrag) * 0.16 * smoothstep(0.0, 0.48, rel.x * sign(uDrag) + 0.15);
 
     col.rgb = clamp(col.rgb + half3(uAccent * (crest + outerHalo + dirSheen + dragBreath)), half3(0.0), half3(1.0));
-    return col;
-}
-"""
-
-/**
- * GRAFFITI STREET:
- * - Zero crooked tilting or jarring jumps: the street-art stays rock solid!
- * - Vivid dual-tone neon shockwave ring expands cleanly across the black center from tap origin
- * - When the wave hits the perimeter, it ignites the graffiti rings from within like neon tubes
- * - Smooth luminous neon rim aura follows live finger drag
- */
-private const val GRAFFITI_STREET_AGSL = """
-uniform shader contents;
-uniform float2 uResolution;
-uniform float2 uOrigin;
-uniform float uProgress;
-uniform float uDir;
-uniform float uDrag;
-uniform float3 uAccent;
-
-half4 main(float2 fragCoord) {
-    float2 center = uResolution * 0.5;
-    float minDim = min(uResolution.x, uResolution.y);
-    float p = clamp(uProgress, 0.0, 1.0);
-    float env = smoothstep(0.0, 0.07, p) * pow(max(1.0 - p, 0.0001), 0.78);
-
-    // Crisp luminous neon wave expanding from exact touch point (100% vivid on black center)
-    float2 toOrigin = fragCoord - uOrigin;
-    float dist = length(toOrigin) / minDim;
-    float waveR = p * 0.92;
-    float dRing = (dist - waveR) / 0.045;
-    float ring = exp(-(dRing * dRing)) * env;
-    float dCore = (dist - waveR) / 0.016;
-    float ringCore = exp(-(dCore * dCore)) * env;
-    float2 dirO = toOrigin / max(length(toOrigin), 1.0);
-
-    // Subtle chromatic spray-paint dispersion strictly along the passing wave crest
-    float2 warp = dirO * (ring * 7.5);
-    float2 split = dirO * (ring * 3.8 * uDir);
-    float2 pR = clamp(fragCoord - warp + split, float2(0.0), uResolution - float2(1.0));
-    float2 pG = clamp(fragCoord - warp,         float2(0.0), uResolution - float2(1.0));
-    float2 pB = clamp(fragCoord - warp - split, float2(0.0), uResolution - float2(1.0));
-
-    half4 cR = contents.eval(pR);
-    half4 cG = contents.eval(pG);
-    half4 cB = contents.eval(pB);
-    half4 col = half4(cR.r, cG.g, cB.b, cG.a);
-
-    // Ignite the street-art graffiti rings around the perimeter as the wave arrives
-    float2 rel = (fragCoord - center) / minDim;
-    float r = length(rel);
-    float rimZone = smoothstep(0.28, 0.42, r) * (1.0 - smoothstep(0.482, 0.505, r));
-    float rimArrival = smoothstep(0.14, 0.45, p) * pow(max(1.0 - p, 0.0001), 0.85);
-    float artLum = max(max(float(col.r), float(col.g)), float(col.b));
-    float paintMask = smoothstep(0.05, 0.35, artLum);
-
-    // Neon tube ignition on the graffiti pigments themselves + outer rim glow
-    float paintIgnition = (rimArrival * 1.45 + ring * 1.8) * rimZone * paintMask;
-    col.rgb = clamp(col.rgb * half(1.0 + paintIgnition), half3(0.0), half3(1.0));
-
-    // Dual-tone street palette shifting warm neon -> electric cyan/magenta along wave & perimeter
-    float angle = atan(rel.y, rel.x);
-    float gradMix = 0.5 + 0.5 * sin(angle * 2.0 + uDir * p * 4.0);
-    float3 secondaryNeon = float3(0.18, 0.88, 1.0);
-    float3 waveColor = mix(uAccent, secondaryNeon, gradMix * 0.45);
-
-    // Smooth live drag neon rim glow (no tilting!)
-    float dragRim = abs(uDrag) * 0.55 * rimZone * smoothstep(-0.12, 0.45, rel.x * sign(uDrag));
-
-    float3 addLight = waveColor * (ring * 0.72 + rimZone * rimArrival * 0.30 + dragRim)
-        + float3(1.0, 0.96, 0.90) * (ringCore * 0.45);
-    col.rgb = clamp(col.rgb + half3(addLight), half3(0.0), half3(1.0));
     return col;
 }
 """

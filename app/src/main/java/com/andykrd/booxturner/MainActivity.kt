@@ -259,7 +259,7 @@ class MainActivity : ComponentActivity() {
             BooxTileService.requestUpdate(this)
         }
 
-        val handleTurnPage: (PageDirection) -> Boolean = { direction ->
+        val handleTurnPage: (PageDirection, Boolean) -> Boolean = { direction, suppressHaptic ->
             autoSleepTracker.recordActivity(SystemClock.elapsedRealtime())
             lastActivityTick++
             val action = resolvePageAction(
@@ -270,7 +270,9 @@ class MainActivity : ComponentActivity() {
             val sent = hidManager.sendAction(action)
             if (settings.hapticEnabled) {
                 if (sent) {
-                    hapticHelper.vibrateTurn(direction)
+                    if (!suppressHaptic) {
+                        hapticHelper.vibrateTurn(direction)
+                    }
                 } else {
                     hapticHelper.vibrateWarning()
                 }
@@ -286,7 +288,7 @@ class MainActivity : ComponentActivity() {
                 BackButtonMode.OFF -> Unit
 
                 BackButtonMode.NEXT_ONLY -> {
-                    handleTurnPage(PageDirection.NEXT)
+                    handleTurnPage(PageDirection.NEXT, false)
                     externalTurnEvent = SystemClock.elapsedRealtime() to PageDirection.NEXT
                 }
 
@@ -295,13 +297,13 @@ class MainActivity : ComponentActivity() {
                     if (existing != null && existing.isActive) {
                         existing.cancel()
                         pendingBackNextJob = null
-                        handleTurnPage(PageDirection.PREVIOUS)
+                        handleTurnPage(PageDirection.PREVIOUS, false)
                         externalTurnEvent = SystemClock.elapsedRealtime() to PageDirection.PREVIOUS
                     } else {
                         pendingBackNextJob = uiScope.launch {
                             delay(240L)
                             pendingBackNextJob = null
-                            handleTurnPage(PageDirection.NEXT)
+                            handleTurnPage(PageDirection.NEXT, false)
                             externalTurnEvent = SystemClock.elapsedRealtime() to PageDirection.NEXT
                         }
                     }
@@ -399,7 +401,7 @@ class MainActivity : ComponentActivity() {
                             isConnected = hidState.connectionState is ConnectionState.Connected,
                             activeDeviceName = (hidState.connectionState as? ConnectionState.Connected)?.name,
                             onUpdateSettings = updateSettingsAndProfile,
-                            onTestTurn = { handleTurnPage(it) },
+                            onTestTurn = { handleTurnPage(it, false) },
                             onOpenDevices = {
                                 hidManager.refreshBondedDevices()
                                 currentScreen = AppScreen.DEVICES

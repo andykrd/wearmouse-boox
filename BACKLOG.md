@@ -1,5 +1,9 @@
 # Boox Turner — Backlog & Release Queue
 
+## Shipped in `v0.9.20-beta` (Clean Bezel Mode & Skin Cleanup)
+- [x] **Removed `Graffiti Street` skin** (code, AGSL shader, and WebP drawable deleted cleanly).
+- [x] **Silent & minimal rotary bezel mode** — suppressed duplicate app haptic on bezel turns (native watch bezel click stays crisp) and simplified bezel animation to pure smooth dial/cloud rotation without heavy shader sweeps (full AGSL shaders + haptic remain active on taps and swipes).
+
 ## Shipped in `v0.9.19-beta` (Continuous Gesture Handoff & High-Contrast OLED Shaders)
 - [x] **System `animator_duration_scale = 0.0` immunity** — custom `MotionDurationScale(1f)` on animation coroutines guarantees smooth 60fps shaders & springs even when Samsung Watch Sleep/Bedtime/Remove-Animations resets system animation scale to `0.0`.
 - [x] **Zero-snap continuous swipe handoff** — background/dial/clouds follow the finger continuously even after the 38dp turn threshold fires, then bake seamlessly (`0.00px` jump) and coast softly on finger release.

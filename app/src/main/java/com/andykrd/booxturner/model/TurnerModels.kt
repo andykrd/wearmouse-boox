@@ -44,7 +44,6 @@ enum class ReaderBackground(val label: String) {
     AMOLED_BLACK("AMOLED Black"),
     EINK_ZEN("E-Ink Zen"),
     CYBER_NEON("Cyber Neon"),
-    GRAFFITI_STREET("Graffiti Street"),
     RETRO_TERMINAL("Retro Terminal"),
     MIDNIGHT_AURORA("Midnight Aurora"),
     WARM_AMBER("Warm Reading"),
