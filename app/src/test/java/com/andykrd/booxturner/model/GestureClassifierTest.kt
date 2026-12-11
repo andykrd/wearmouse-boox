@@ -157,7 +157,8 @@ class GestureClassifierTest {
         assertEquals(ReaderBackground.LIQUID_MERCURY, ReaderBackground.ASTRAL_COMPASS.next())
         assertEquals(ReaderBackground.NIGHT_EMBER, ReaderBackground.LIQUID_MERCURY.next())
         assertEquals(ReaderBackground.TITANIUM_ULTRA, ReaderBackground.NIGHT_EMBER.next())
-        assertEquals(ReaderBackground.MIDNIGHT_AURORA, ReaderBackground.TITANIUM_ULTRA.next())
+        assertEquals(ReaderBackground.CHRONO_BRASS, ReaderBackground.TITANIUM_ULTRA.next())
+        assertEquals(ReaderBackground.MIDNIGHT_AURORA, ReaderBackground.CHRONO_BRASS.next())
         assertEquals(ReaderBackground.ALBUM_ART, ReaderBackground.COSMIC_VIOLET.next())
     }
 }

@@ -2,6 +2,7 @@ package com.andykrd.booxturner.ui
 
 import android.graphics.BitmapFactory
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -95,6 +96,12 @@ private val NormalMotionScale = object : MotionDurationScale {
     override val scaleFactor: Float = 1f
 }
 
+private enum class ReaderOverlayMode {
+    NORMAL,
+    THEME_PICKER,
+    THEME_TEST
+}
+
 private enum class SkinMotionStyle {
     RIPPLE_ONLY,
     ROTARY_DIAL,    // Cyber Neon & Retro Terminal: outer scale bezel clicks CW/CCW + sweeping arc
@@ -124,6 +131,7 @@ private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) 
         prevFlashColor = Color(0xFFD6B88D),
         ringIdleColor = Color.Transparent,
         fontFamily = FontFamily.Serif,
+        bouncePeakScale = 1.02f,
         motionStyle = SkinMotionStyle.ZEN_MIST
     )
 
@@ -135,6 +143,7 @@ private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) 
         prevFlashColor = Color(0xFFEC4899),
         ringIdleColor = Color.Transparent,
         fontFamily = FontFamily.SansSerif,
+        bouncePeakScale = 1.03f,
         motionStyle = SkinMotionStyle.ROTARY_DIAL,
         dialStepDegrees = 15f
     )
@@ -148,6 +157,7 @@ private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) 
         ringIdleColor = Color.Transparent,
         fontFamily = FontFamily.Monospace,
         nextLabel = "> [ NEXT ]",
+        bouncePeakScale = 1.03f,
         motionStyle = SkinMotionStyle.ROTARY_DIAL,
         dialStepDegrees = 12f
     )
@@ -208,6 +218,20 @@ private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) 
         dialStepDegrees = 12f
     )
 
+    ReaderBackground.CHRONO_BRASS -> ReaderSkinStyle(
+        bgDrawableRes = null,
+        primaryColor = Color(0xFFEBD49A),
+        secondaryColor = Color(0xFFB79A62),
+        nextFlashColor = Color(0xFFFFD98A),
+        prevFlashColor = Color(0xFFC3C9CB),
+        ringIdleColor = Color.Transparent,
+        fontFamily = FontFamily.SansSerif,
+        nextLabel = "NEXT",
+        bouncePeakScale = 1.03f,
+        motionStyle = SkinMotionStyle.ROTARY_DIAL,
+        dialStepDegrees = 6f
+    )
+
     else -> ReaderSkinStyle()
 }
 
@@ -223,6 +247,7 @@ fun ReaderScreen(
     onTurnPage: (PageDirection, Boolean) -> Boolean,
     onMediaPlayPause: () -> Unit,
     onMediaNextTrack: () -> Unit,
+    onSelectBackground: (ReaderBackground) -> Unit = {},
     onCycleLayout: () -> Unit = {},
     onOpenDevices: () -> Unit,
     onOpenMedia: () -> Unit,
@@ -237,6 +262,18 @@ fun ReaderScreen(
     var stealthBlackoutActive by remember { mutableStateOf(false) }
     var prevLayout by remember { mutableStateOf(settings.tapZoneLayout) }
     var layoutBadgeVisible by remember { mutableStateOf(false) }
+    var overlayMode by remember { mutableStateOf(ReaderOverlayMode.NORMAL) }
+    var pickerBg by remember { mutableStateOf(settings.readerBackground) }
+    val allBackgrounds = remember { ReaderBackground.entries }
+    val displayedBg = if (overlayMode == ReaderOverlayMode.NORMAL) settings.readerBackground else pickerBg
+
+    BackHandler(enabled = overlayMode != ReaderOverlayMode.NORMAL) {
+        overlayMode = if (overlayMode == ReaderOverlayMode.THEME_TEST) {
+            ReaderOverlayMode.THEME_PICKER
+        } else {
+            ReaderOverlayMode.NORMAL
+        }
+    }
 
     LaunchedEffect(settings.tapZoneLayout) {
         if (settings.tapZoneLayout != prevLayout) {
@@ -262,8 +299,8 @@ fun ReaderScreen(
         }
     }
 
-    val skin = remember(settings.readerBackground) { resolveSkinStyle(settings.readerBackground) }
-    val shaderPreset = remember(settings.readerBackground) { resolveShaderPreset(settings.readerBackground) }
+    val skin = remember(displayedBg) { resolveSkinStyle(displayedBg) }
+    val shaderPreset = remember(displayedBg) { resolveShaderPreset(displayedBg) }
     val shaderPool = remember { SkinShaderPool() }
     val animScope = rememberCoroutineScope { NormalMotionScale }
 
@@ -276,6 +313,17 @@ fun ReaderScreen(
     val bgFlashAlpha = remember { Animatable(0f) }
     val mistPhase = remember { Animatable(0f) }
 
+    val stepPicker: (Int) -> Unit = { delta ->
+        val idx = allBackgrounds.indexOf(pickerBg).coerceAtLeast(0)
+        pickerBg = allBackgrounds[(idx + delta + allBackgrounds.size) % allBackgrounds.size]
+        lastTurnWasBezel = true
+        animScope.launch {
+            shaderProgress.snapTo(0f)
+            liveDrag.snapTo(0f)
+            bgFlashAlpha.snapTo(0f)
+        }
+    }
+
     LaunchedEffect(lastTurnCounter) {
         if (lastTurnCounter > 0L) {
             flashActive = true
@@ -283,20 +331,22 @@ fun ReaderScreen(
             val wasSwipe = lastTurnWasSwipe
             val wasBezel = lastTurnWasBezel
             if (!wasBezel) {
-                val shaderDurationMs = when (settings.readerBackground) {
-                    ReaderBackground.EINK_ZEN -> 860
-                    ReaderBackground.RETRO_TERMINAL -> 840
+                val shaderDurationMs = when (displayedBg) {
+                    ReaderBackground.EINK_ZEN -> 760
+                    ReaderBackground.RETRO_TERMINAL -> 780
                     ReaderBackground.ASTRAL_COMPASS -> 780
-                    ReaderBackground.CYBER_NEON -> 760
+                    ReaderBackground.CYBER_NEON -> 680
                     ReaderBackground.NIGHT_EMBER -> 700
                     ReaderBackground.LIQUID_MERCURY -> 620
+                    ReaderBackground.CHRONO_BRASS -> 540
                     ReaderBackground.TITANIUM_ULTRA -> 420
                     else -> 620
                 }
-                val shaderEasing = when (settings.readerBackground) {
+                val shaderEasing = when (displayedBg) {
                     ReaderBackground.LIQUID_MERCURY,
                     ReaderBackground.NIGHT_EMBER,
-                    ReaderBackground.TITANIUM_ULTRA -> LinearEasing
+                    ReaderBackground.TITANIUM_ULTRA,
+                    ReaderBackground.CHRONO_BRASS -> LinearEasing
                     else -> FastOutSlowInEasing
                 }
                 launch(NormalMotionScale) {
@@ -315,20 +365,20 @@ fun ReaderScreen(
                     )
                 }
                 launch(NormalMotionScale) {
-                    // Smooth acceleration out and spring settle — never a jarring teleport snapTo
+                    // Subtle restrained micro-bounce scaled per skin (no abrupt pop)
                     turnScale.animateTo(
-                        targetValue = 1.10f,
-                        animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing)
+                        targetValue = skin.bouncePeakScale.coerceIn(1.015f, 1.05f),
+                        animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing)
                     )
                     turnScale.animateTo(
                         targetValue = 1f,
-                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 320f)
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f)
                     )
                 }
             }
             when (skin.motionStyle) {
                 SkinMotionStyle.ROTARY_DIAL -> {
-                    if (!wasBezel && settings.readerBackground == ReaderBackground.ASTRAL_COMPASS) {
+                    if (!wasBezel && displayedBg == ReaderBackground.ASTRAL_COMPASS) {
                         launch(NormalMotionScale) {
                             bgFlashAlpha.snapTo(0.85f)
                             bgFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing))
@@ -348,23 +398,11 @@ fun ReaderScreen(
                 }
 
                 SkinMotionStyle.ZEN_MIST -> {
-                    if (!wasBezel) {
-                        launch(NormalMotionScale) {
-                            bgPopScale.animateTo(
-                                targetValue = 1.018f,
-                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                            )
-                            bgPopScale.animateTo(
-                                targetValue = 1f,
-                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 170f)
-                            )
-                        }
-                    }
                     if (!wasSwipe) {
                         launch(NormalMotionScale) {
                             mistPhase.animateTo(
-                                targetValue = mistPhase.value + dirSign * 0.30f,
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 115f)
+                                targetValue = mistPhase.value + dirSign * 0.28f,
+                                animationSpec = spring(dampingRatio = 0.88f, stiffness = 110f)
                             )
                         }
                     }
@@ -378,7 +416,8 @@ fun ReaderScreen(
     }
 
     // Auto-hide HUD after 6s of inactivity when Zen auto-hide is enabled and device is connected
-    LaunchedEffect(settings.autoHideHud, hudVisible, hudActivityTick, connectionState) {
+    LaunchedEffect(settings.autoHideHud, hudVisible, hudActivityTick, connectionState, overlayMode) {
+        if (overlayMode != ReaderOverlayMode.NORMAL) return@LaunchedEffect
         if (!settings.autoHideHud || connectionState !is ConnectionState.Connected) {
             hudVisible = true
             return@LaunchedEffect
@@ -390,8 +429,8 @@ fun ReaderScreen(
     }
 
     // OLED Stealth Blackout: fade background & NEXT guide to pure #000000 after 12s in Zen mode
-    LaunchedEffect(settings.autoHideHud, settings.stealthBlackout, hudVisible, connectionState) {
-        if (!settings.autoHideHud || !settings.stealthBlackout || hudVisible || connectionState !is ConnectionState.Connected) {
+    LaunchedEffect(settings.autoHideHud, settings.stealthBlackout, hudVisible, connectionState, overlayMode) {
+        if (overlayMode != ReaderOverlayMode.NORMAL || !settings.autoHideHud || !settings.stealthBlackout || hudVisible || connectionState !is ConnectionState.Connected) {
             stealthBlackoutActive = false
             return@LaunchedEffect
         }
@@ -400,16 +439,20 @@ fun ReaderScreen(
     }
 
     val hudAlpha by animateFloatAsState(
-        targetValue = if (hudVisible || !settings.autoHideHud) 1f else 0f,
+        targetValue = if (overlayMode == ReaderOverlayMode.NORMAL && (hudVisible || !settings.autoHideHud)) 1f else 0f,
         animationSpec = tween(durationMillis = 280),
         label = "hudFade"
     )
-    val hudInteractive = hudVisible || !settings.autoHideHud
-    val hudOverlayLock = GestureClassifier.isHudOverlayLockingPageTurns(
-        autoHideHud = settings.autoHideHud,
-        hudVisible = hudVisible
-    )
-    val showHudNowPlaying = hudOverlayLock && mediaTitle.isNotBlank()
+    val hudInteractive = overlayMode == ReaderOverlayMode.NORMAL && (hudVisible || !settings.autoHideHud)
+    val hudOverlayLock = if (overlayMode != ReaderOverlayMode.NORMAL) {
+        false
+    } else {
+        GestureClassifier.isHudOverlayLockingPageTurns(
+            autoHideHud = settings.autoHideHud,
+            hudVisible = hudVisible
+        )
+    }
+    val showHudNowPlaying = overlayMode == ReaderOverlayMode.NORMAL && hudOverlayLock && mediaTitle.isNotBlank()
     val backgroundAlpha by animateFloatAsState(
         targetValue = if (stealthBlackoutActive) 0f else 1f,
         animationSpec = tween(durationMillis = 600),
@@ -417,6 +460,8 @@ fun ReaderScreen(
     )
     val pageSurfaceAlpha by animateFloatAsState(
         targetValue = when {
+            overlayMode == ReaderOverlayMode.THEME_PICKER -> 0f
+            overlayMode == ReaderOverlayMode.THEME_TEST -> 1f
             stealthBlackoutActive -> 0f
             showHudNowPlaying -> 0f
             hudOverlayLock -> 0.26f
@@ -467,7 +512,20 @@ fun ReaderScreen(
             }
             .background(Color.Black)
             .onRotaryScrollEvent { event ->
-                if (!settings.rotaryEnabled || hudOverlayLock) return@onRotaryScrollEvent false
+                if (overlayMode == ReaderOverlayMode.THEME_PICKER) {
+                    val effectiveDelta = GestureClassifier.effectiveRotaryDelta(
+                        rawVerticalScrollPixels = event.verticalScrollPixels,
+                        inverted = false
+                    )
+                    val dir = rotaryAccumulator.onScroll(deltaPx = effectiveDelta, nowMs = event.uptimeMillis)
+                    if (dir != null) {
+                        stepPicker(if (dir == PageDirection.NEXT) 1 else -1)
+                    }
+                    return@onRotaryScrollEvent true
+                }
+                if (overlayMode == ReaderOverlayMode.NORMAL && (!settings.rotaryEnabled || hudOverlayLock)) {
+                    return@onRotaryScrollEvent false
+                }
                 // Immediately latch pure mechanical mode on rotary input, cancelling any touch ripple
                 if (!lastTurnWasBezel) {
                     lastTurnWasBezel = true
@@ -491,7 +549,9 @@ fun ReaderScreen(
                     lastTurnWasBezel = true
                     lastDirection = dir
                     lastTurnCounter++
-                    onTurnPage(dir, true)
+                    if (overlayMode == ReaderOverlayMode.NORMAL) {
+                        onTurnPage(dir, true)
+                    }
                 } else {
                     // Direct continuous micro-rotation in exact bezel direction (zero opposing snap-back)
                     when (skin.motionStyle) {
@@ -540,7 +600,7 @@ fun ReaderScreen(
                         }
                     }
             ) {
-                when (settings.readerBackground) {
+                when (displayedBg) {
                     ReaderBackground.ALBUM_ART -> {
                         if (isMediaPlaying && albumArtBitmap != null) {
                             Image(
@@ -608,6 +668,17 @@ fun ReaderScreen(
                         val dragVal = if (lastTurnWasBezel) 0f else liveDrag.value
                         TitaniumUltraBackground(
                             bezelAngleDeg = bgDialAngle.value + dragVal * 18f,
+                            dragNormalized = dragVal,
+                            flashAlpha = 0f,
+                            accentColor = shaderAccent,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    ReaderBackground.CHRONO_BRASS -> {
+                        val dragVal = if (lastTurnWasBezel) 0f else liveDrag.value
+                        ChronoBrassBackground(
+                            chronoAngleDeg = bgDialAngle.value + dragVal * 18f,
                             dragNormalized = dragVal,
                             flashAlpha = 0f,
                             accentColor = shaderAccent,
@@ -794,12 +865,18 @@ fun ReaderScreen(
         val latestSkin by rememberUpdatedState(skin)
         val latestHudVisible by rememberUpdatedState(hudVisible)
         val latestHudOverlayLock by rememberUpdatedState(hudOverlayLock)
+        val latestOverlayMode by rememberUpdatedState(overlayMode)
         val latestConnectionState by rememberUpdatedState(connectionState)
         val latestSwipesEnabled by rememberUpdatedState(swipesEnabled)
         val latestTapsEnabled by rememberUpdatedState(tapsEnabled)
         val latestOnTurnPage by rememberUpdatedState(onTurnPage)
+        val latestStepPicker by rememberUpdatedState(stepPicker)
+        val latestApplyPicker by rememberUpdatedState({
+            onSelectBackground(pickerBg)
+            overlayMode = ReaderOverlayMode.NORMAL
+        })
 
-        // Full-screen touch surface (beneath top/bottom pills & left layout switcher).
+        // Full-screen touch surface (beneath top/bottom pills & left/right quick buttons).
         // Uses pointerInput(Unit) + rememberUpdatedState so resting fingers are NEVER dropped
         // when HUD auto-hides or state updates mid-hold.
         Box(
@@ -847,16 +924,47 @@ fun ReaderScreen(
                             val curSkin = latestSkin
                             val curHudVisible = latestHudVisible
                             val curHudLock = latestHudOverlayLock
+                            val curOverlay = latestOverlayMode
                             val curConn = latestConnectionState
                             val curSwipes = latestSwipesEnabled
                             val curTaps = latestTapsEnabled
 
+                            // Dedicated Apple-Watch-style Theme Picker carousel gestures
+                            if (curOverlay == ReaderOverlayMode.THEME_PICKER) {
+                                if (!swipeFired && abs(dx) >= swipeThresholdPx && abs(dx) > abs(dy) * 1.15f) {
+                                    swipeFired = true
+                                    change.consume()
+                                    latestStepPicker(if (dx < 0f) 1 else -1)
+                                } else if (swipeFired) {
+                                    change.consume()
+                                }
+                                if (!change.pressed) {
+                                    val isGenuineRelease = event.type == PointerEventType.Release && change.changedToUp()
+                                    if (isGenuineRelease && !swipeFired && maxDragDist <= tapSlopPx) {
+                                        val w = size.width.toFloat().coerceAtLeast(1f)
+                                        val h = size.height.toFloat().coerceAtLeast(1f)
+                                        val fx = startPos.x / w
+                                        val fy = startPos.y / h
+                                        when {
+                                            fx < 0.24f -> latestStepPicker(-1)
+                                            fx > 0.76f -> latestStepPicker(1)
+                                            fy in 0.24f..0.74f -> latestApplyPicker()
+                                        }
+                                    }
+                                    break
+                                }
+                                continue
+                            }
+
+                            val isTestMode = curOverlay == ReaderOverlayMode.THEME_TEST
+                            val effectiveSwipes = isTestMode || curSwipes
+                            val effectiveTaps = isTestMode || curTaps
                             val holdElapsedMs = (change.uptimeMillis - downTimeMs).coerceAtLeast(0L)
 
                             // Continuous interactive follow: NEVER snap back while the finger is still
                             // moving on the glass (even after the page-turn threshold has fired!).
                             val allowHorizontalFollow = !curHudLock &&
-                                (curSwipes || (curTaps && curSettings.tapZoneLayout == TapZoneLayout.ALL_NEXT)) &&
+                                (effectiveSwipes || (effectiveTaps && curSettings.tapZoneLayout == TapZoneLayout.ALL_NEXT)) &&
                                 (pageSwipeDirection != null ||
                                     (!swipeFired && GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs) &&
                                         abs(dx) > abs(dy) * 1.15f && abs(dx) > 6f))
@@ -872,7 +980,19 @@ fun ReaderScreen(
 
                             if (!swipeFired) {
                                 if (GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs)) {
-                                    if (curSettings.autoHideHud && !curHudVisible && GestureClassifier.isRevealHudSwipe(
+                                    if (isTestMode && (GestureClassifier.isRevealHudSwipe(
+                                            dx = dx,
+                                            dy = dy,
+                                            thresholdPx = swipeThresholdPx,
+                                            startY = startPos.y,
+                                            heightPx = size.height.toFloat()
+                                        ) || GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx))
+                                    ) {
+                                        swipeFired = true
+                                        change.consume()
+                                        animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 240f)) }
+                                        overlayMode = ReaderOverlayMode.THEME_PICKER
+                                    } else if (!isTestMode && curSettings.autoHideHud && !curHudVisible && GestureClassifier.isRevealHudSwipe(
                                             dx = dx,
                                             dy = dy,
                                             thresholdPx = swipeThresholdPx,
@@ -885,15 +1005,15 @@ fun ReaderScreen(
                                         animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 240f)) }
                                         hudVisible = true
                                         hudActivityTick++
-                                    } else if (curHudLock && GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx)) {
+                                    } else if (!isTestMode && curHudLock && GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx)) {
                                         swipeFired = true
                                         change.consume()
                                         animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 240f)) }
                                         if (curConn is ConnectionState.Connected) {
                                             hudVisible = false
                                         }
-                                    } else if (!curHudLock && (curSwipes || (curTaps && curSettings.tapZoneLayout == TapZoneLayout.ALL_NEXT))) {
-                                        val swipeDir = if (curSettings.autoHideHud || !curSwipes) {
+                                    } else if (!curHudLock && (effectiveSwipes || (effectiveTaps && curSettings.tapZoneLayout == TapZoneLayout.ALL_NEXT))) {
+                                        val swipeDir = if (isTestMode || curSettings.autoHideHud || !curSwipes) {
                                             GestureClassifier.classifyHorizontalSwipe(
                                                 dx = dx,
                                                 dy = dy,
@@ -920,7 +1040,9 @@ fun ReaderScreen(
                                             lastTurnWasBezel = false
                                             lastDirection = swipeDir
                                             lastTurnCounter++
-                                            latestOnTurnPage(swipeDir, false)
+                                            if (!isTestMode) {
+                                                latestOnTurnPage(swipeDir, false)
+                                            }
                                         }
                                     }
                                 }
@@ -978,12 +1100,12 @@ fun ReaderScreen(
                                     holdDurationMs = holdDurationMs
                                 )
                                 if (isGenuineRelease && !swipeFired && isTap) {
-                                    if (curHudLock) {
+                                    if (!isTestMode && curHudLock) {
                                         // Tap on dimmed empty background dismisses HUD straight back to reading
                                         if (curConn is ConnectionState.Connected) {
                                             hudVisible = false
                                         }
-                                    } else if (curTaps && startPos.y >= topEdgeGuardPx) {
+                                    } else if (effectiveTaps && startPos.y >= topEdgeGuardPx) {
                                         val tapDir = GestureClassifier.classifyTapZone(
                                             tapX = startPos.x,
                                             widthPx = size.width.toFloat(),
@@ -996,7 +1118,9 @@ fun ReaderScreen(
                                         lastTurnWasBezel = false
                                         lastDirection = tapDir
                                         lastTurnCounter++
-                                        latestOnTurnPage(tapDir, false)
+                                        if (!isTestMode) {
+                                            latestOnTurnPage(tapDir, false)
+                                        }
                                     }
                                 }
                                 break
@@ -1408,7 +1532,7 @@ fun ReaderScreen(
 
         // Minimal Zen indicator when HUD is auto-hidden: bottom swipe-up handle only
         // (no top green dot — HUD stays open automatically whenever disconnected).
-        if (hudAlpha < 0.35f) {
+        if (overlayMode == ReaderOverlayMode.NORMAL && hudAlpha < 0.35f) {
             val handleVisibility = if (stealthBlackoutActive) 0.22f else 0.55f
             Box(
                 modifier = Modifier
@@ -1569,6 +1693,41 @@ fun ReaderScreen(
                 )
             }
 
+            // Middle-right (3 o'clock): Quick Theme Carousel & Offline Test Mode
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 10.dp)
+                    .alpha(hudAlpha)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF11151E))
+                    .border(
+                        width = 1.dp,
+                        color = skin.nextFlashColor.copy(alpha = 0.55f),
+                        shape = CircleShape
+                    )
+                    .clickable(enabled = hudInteractive) {
+                        hudActivityTick++
+                        pickerBg = settings.readerBackground
+                        overlayMode = ReaderOverlayMode.THEME_PICKER
+                        lastTurnWasBezel = true
+                        animScope.launch {
+                            shaderProgress.snapTo(0f)
+                            liveDrag.snapTo(0f)
+                            bgFlashAlpha.snapTo(0f)
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_theme_palette),
+                    contentDescription = "Switch theme",
+                    tint = skin.nextFlashColor,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+
             // Bottom Arc: Clean Quick [Play/Pause] + [Next Track ⏭]
             Row(
                 modifier = Modifier
@@ -1625,8 +1784,168 @@ fun ReaderScreen(
             }
         }
 
+        // Live Theme Carousel Overlay (swipe left/right or spin bezel; tap center/Apply or Test offline)
+        if (overlayMode == ReaderOverlayMode.THEME_PICKER) {
+            val idx = allBackgrounds.indexOf(pickerBg).coerceAtLeast(0)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xD90B111E))
+                        .border(1.dp, skin.nextFlashColor.copy(alpha = 0.5f), RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = pickerBg.label,
+                        color = Color(0xFFF8FAFC),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${idx + 1}/${allBackgrounds.size}",
+                        color = skin.secondaryColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            // Left / right carousel chevron hints
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 8.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x990B111E))
+                    .clickable { stepPicker(-1) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_left),
+                    contentDescription = "Previous theme",
+                    tint = Color(0xFFCBD5E1),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 8.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x990B111E))
+                    .clickable { stepPicker(1) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = "Next theme",
+                    tint = Color(0xFFCBD5E1),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            // Subtle center tap hint
+            Text(
+                text = "SWIPE · TAP APPLY",
+                color = skin.secondaryColor.copy(alpha = 0.72f),
+                fontSize = 8.sp,
+                letterSpacing = 1.0.sp,
+                modifier = Modifier.align(Alignment.Center)
+            )
+
+            // Bottom action pills: [Test] (offline interactive preview) + [Apply]
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xD911151E))
+                        .border(1.dp, Color(0xFF334155), RoundedCornerShape(50))
+                        .clickable {
+                            lastTurnWasBezel = false
+                            overlayMode = ReaderOverlayMode.THEME_TEST
+                        }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Test",
+                        color = Color(0xFFE2E8F0),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(skin.nextFlashColor.copy(alpha = 0.24f))
+                        .border(1.dp, skin.nextFlashColor.copy(alpha = 0.85f), RoundedCornerShape(50))
+                        .clickable {
+                            onSelectBackground(pickerBg)
+                            overlayMode = ReaderOverlayMode.NORMAL
+                        }
+                        .padding(horizontal = 15.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Apply",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        // Offline Interactive Animation Test Mode Header (tap to return to Theme Picker)
+        if (overlayMode == ReaderOverlayMode.THEME_TEST) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 14.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xCC0B111E))
+                    .border(1.dp, skin.nextFlashColor.copy(alpha = 0.55f), RoundedCornerShape(50))
+                    .clickable {
+                        overlayMode = ReaderOverlayMode.THEME_PICKER
+                    }
+                    .padding(horizontal = 11.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(skin.nextFlashColor)
+                )
+                Text(
+                    text = "TEST · Done",
+                    color = Color(0xFFE2E8F0),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
         // Brief non-interactive badge confirming the newly selected layout
-        if (layoutBadgeVisible) {
+        if (layoutBadgeVisible && overlayMode == ReaderOverlayMode.NORMAL) {
             Row(
                 modifier = Modifier
                     .align(Alignment.Center)

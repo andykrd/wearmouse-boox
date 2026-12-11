@@ -49,6 +49,7 @@ enum class ReaderBackground(val label: String) {
     LIQUID_MERCURY("Liquid Mercury"),
     NIGHT_EMBER("Night Ember"),
     TITANIUM_ULTRA("Titanium Ultra"),
+    CHRONO_BRASS("Chrono Brass"),
     MIDNIGHT_AURORA("Midnight Aurora"),
     WARM_AMBER("Warm Reading"),
     EMERALD_MIST("Emerald Mist"),

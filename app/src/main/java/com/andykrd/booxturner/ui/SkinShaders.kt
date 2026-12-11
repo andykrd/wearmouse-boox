@@ -27,6 +27,7 @@ internal enum class SkinShaderPreset {
     LIQUID_MERCURY,
     NIGHT_EMBER,
     TITANIUM_ULTRA,
+    CHRONO_BRASS,
     GLASS_RIPPLE
 }
 
@@ -38,6 +39,7 @@ internal fun resolveShaderPreset(bg: ReaderBackground): SkinShaderPreset = when 
     ReaderBackground.LIQUID_MERCURY -> SkinShaderPreset.LIQUID_MERCURY
     ReaderBackground.NIGHT_EMBER -> SkinShaderPreset.NIGHT_EMBER
     ReaderBackground.TITANIUM_ULTRA -> SkinShaderPreset.TITANIUM_ULTRA
+    ReaderBackground.CHRONO_BRASS -> SkinShaderPreset.CHRONO_BRASS
     ReaderBackground.AMOLED_BLACK -> SkinShaderPreset.NONE
     ReaderBackground.ALBUM_ART,
     ReaderBackground.MIDNIGHT_AURORA,
@@ -132,17 +134,17 @@ internal class SkinShaderPool {
         SkinShaderPreset.LIQUID_MERCURY -> LIQUID_MERCURY_AGSL
         SkinShaderPreset.NIGHT_EMBER -> NIGHT_EMBER_AGSL
         SkinShaderPreset.TITANIUM_ULTRA -> TITANIUM_ULTRA_AGSL
+        SkinShaderPreset.CHRONO_BRASS -> CHRONO_BRASS_AGSL
         SkinShaderPreset.GLASS_RIPPLE -> GLASS_RIPPLE_AGSL
         SkinShaderPreset.NONE -> GLASS_RIPPLE_AGSL
     }
 }
 
 /**
- * CYBER NEON:
- * - Vivid luminous orbital energy comet racing 300 deg around the tachometer bezel
- *   in the exact turn direction, actively igniting scale tick marks as it passes
- * - Crisp glowing energy ring expanding from exact touch origin across pure-black center
- * - Smooth magnetic neon rim buildup under live finger drag
+ * CYBER NEON (refined):
+ * - Clean single-sample orbital neon comet gliding around the tachometer rim in turn direction
+ * - Delicate crisp touch ring expanding from exact tap origin (no harsh RGB chromatic shake)
+ * - Restrained directional magnetic rim glow under live finger drag
  */
 private const val CYBER_NEON_AGSL = """
 uniform shader contents;
@@ -155,71 +157,53 @@ uniform float3 uAccent;
 
 half4 main(float2 fragCoord) {
     float2 center = uResolution * 0.5;
-    float minDim = min(uResolution.x, uResolution.y);
+    float minDim = max(min(uResolution.x, uResolution.y), 1.0);
     float p = clamp(uProgress, 0.0, 1.0);
-    // Quick attack, long graceful tail so the rim sweep stays vivid all the way around
-    float env = smoothstep(0.0, 0.08, p) * pow(max(1.0 - p, 0.0001), 0.72);
+    float env = smoothstep(0.0, 0.08, p) * (1.0 - smoothstep(0.68, 1.0, p));
 
-    // Expanding luminous wave ring from exact touch/swipe origin (visible even on pure black)
+    // Crisp restrained pulse ring from exact touch origin (single clean sample, zero RGB shake)
     float2 toOrigin = fragCoord - uOrigin;
-    float distO = length(toOrigin) / minDim;
-    float waveR = p * 0.88;
-    float dWave = (distO - waveR) / 0.042;
-    float ringBand = exp(-(dWave * dWave)) * env;
-    float2 dirO = toOrigin / max(length(toOrigin), 1.0);
-    float2 refractOffset = dirO * (ringBand * 9.0);
+    float distPx = length(toOrigin);
+    float reach = 0.50 + length(uOrigin - center) / minDim;
+    float wave = distPx / minDim - p * reach * 1.15;
+    float dRing = wave / 0.014;
+    float ringBand = exp(-(dRing * dRing)) * env;
+    float2 dirO = toOrigin / max(distPx, 1.0);
+    float2 sampleAt = clamp(fragCoord - dirO * (ringBand * 2.2), float2(0.5), uResolution - float2(0.5));
 
-    float2 chroma = dirO * (ringBand * 3.0);
-    float2 pR = clamp(fragCoord - refractOffset + chroma, float2(0.0), uResolution - float2(1.0));
-    float2 pG = clamp(fragCoord - refractOffset,          float2(0.0), uResolution - float2(1.0));
-    float2 pB = clamp(fragCoord - refractOffset - chroma, float2(0.0), uResolution - float2(1.0));
+    half4 src = contents.eval(sampleAt);
+    half4 col = half4(src.r, src.g, src.b, src.a);
 
-    half4 cR = contents.eval(pR);
-    half4 cG = contents.eval(pG);
-    half4 cB = contents.eval(pB);
-    half4 col = half4(cR.r, cG.g, cB.b, cG.a);
-
-    // Bright orbital energy comet sweeping the outer cyber tachometer bezel
+    // Clean periodic orbital comet along the outer tachometer rim
     float2 rel = (fragCoord - center) / minDim;
     float r = length(rel);
-    float rimMask = smoothstep(0.32, 0.41, r) * (1.0 - smoothstep(0.478, 0.505, r));
-    float edgeLine = smoothstep(0.455, 0.480, r) * (1.0 - smoothstep(0.488, 0.502, r));
+    float rimMask = smoothstep(0.36, 0.425, r) * (1.0 - smoothstep(0.478, 0.500, r));
+    float dir = uDir < 0.0 ? -1.0 : 1.0;
+    float angle = r > 0.001 ? atan(rel.y, rel.x) : 0.0;
+    float headAngle = -1.5707963 + dir * (p * 5.4);
+    float gap = angle - headAngle;
+    float headCore = exp((cos(gap) - 1.0) * 95.0);
+    float tail = exp((cos(gap + dir * 0.42) - 1.0) * 14.0);
 
-    float angle = atan(rel.y, rel.x);
-    float headAngle = -1.5707963 + uDir * (p * 5.6);
-    float diff = (angle - headAngle) * uDir;
-    float twoPi = 6.2831853;
-    float wrapped = diff - twoPi * floor((diff + twoPi) / twoPi); // [-2pi..0)
-    float tail = exp(wrapped * 1.45) * smoothstep(-3.2, -0.01, wrapped);
-    float dHead = abs(wrapped) / 0.14;
-    float headCore = exp(-(dHead * dHead));
+    float tickBoost = (tail * 0.55 + headCore * 1.1) * rimMask * env;
+    col.rgb = clamp(col.rgb * half(1.0 + tickBoost), half3(0.0), half3(col.a));
 
-    // Ignite the underlying tachometer tick artwork where the comet passes
-    float tickBoost = (tail * 1.35 + headCore * 1.9) * rimMask * env;
-    col.rgb = clamp(col.rgb * half(1.0 + tickBoost), half3(0.0), half3(1.0));
+    float pull = clamp(uDrag, -1.0, 1.0);
+    float dragSide = smoothstep(0.0, 0.44, rel.x * sign(pull));
+    float dragGlow = abs(pull) * 0.28 * rimMask * dragSide;
 
-    // Additive luminous neon comet + crisp white-hot head + outer rim pulse
-    float cometAdd = (tail * 0.52 + headCore * 0.95) * rimMask * env;
-    float perimeterPulse = edgeLine * env * 0.45;
-    float ringLight = ringBand * 0.55;
-
-    // Live interactive drag magnetic rim glow on the side you pull toward
-    float dragAbs = abs(uDrag);
-    float dragSide = smoothstep(-0.08, 0.45, rel.x * sign(uDrag));
-    float dragGlow = dragAbs * 0.58 * rimMask * dragSide;
-
-    float3 addLight = uAccent * (cometAdd + perimeterPulse + ringLight + dragGlow)
-        + float3(0.95, 0.99, 1.0) * (headCore * rimMask * env * 0.62);
-    col.rgb = clamp(col.rgb + half3(addLight), half3(0.0), half3(1.0));
+    float3 addLight = uAccent * ((tail * 0.28 + headCore * 0.58) * rimMask * env + ringBand * 0.26 + dragGlow)
+        + float3(0.92, 0.98, 1.0) * (headCore * rimMask * env * 0.34);
+    col.rgb = clamp(col.rgb + half3(addLight) * col.a, half3(0.0), half3(col.a));
     return col;
 }
 """
 
 /**
- * RETRO TERMINAL:
- * - Full-screen CRT Phosphor Radar Sweep (visible across the entire dark center AND outer scale!)
- * - Crisp glowing leading radar beam + 110 deg decaying emerald/amber phosphor wedge
- * - Smooth 260ms CRT horizontal sync pulse + RGB phosphor fringe + origin radar ping
+ * RETRO TERMINAL (refined):
+ * - Smooth full-dial emerald/amber CRT phosphor radar sweep (zero screen jitter or RGB shake)
+ * - Crisp thin sonar ping expanding from exact touch origin
+ * - Subtle phosphor scanline texture strictly during active sweep
  */
 private const val RETRO_TERMINAL_AGSL = """
 uniform shader contents;
@@ -232,76 +216,61 @@ uniform float3 uAccent;
 
 half4 main(float2 fragCoord) {
     float2 center = uResolution * 0.5;
-    float minDim = min(uResolution.x, uResolution.y);
+    float minDim = max(min(uResolution.x, uResolution.y), 1.0);
     float p = clamp(uProgress, 0.0, 1.0);
-    float env = smoothstep(0.0, 0.06, p) * pow(max(1.0 - p, 0.0001), 0.78);
+    float env = smoothstep(0.0, 0.07, p) * (1.0 - smoothstep(0.72, 1.0, p));
+    float dir = uDir < 0.0 ? -1.0 : 1.0;
 
-    // Smooth, clearly readable ~250ms CRT horizontal sync pulse (not a blink-and-miss 80ms twitch)
-    float glitchEnv = exp(-p * 3.8) * smoothstep(0.0, 0.05, p);
-    float band = sin(fragCoord.y * 0.095 + p * 26.0) * sin(fragCoord.y * 0.025 - p * 12.0);
-    float jitterX = band * 8.5 * glitchEnv * uDir;
+    // Single rock-solid sample (no CRT horizontal shaking or blurry chromatic split)
+    half4 src = contents.eval(clamp(fragCoord, float2(0.5), uResolution - float2(0.5)));
+    half4 col = half4(src.r, src.g, src.b, src.a);
 
-    float chromaPx = (3.8 * glitchEnv + abs(uDrag) * 2.0) * uDir;
-    float2 sampleBase = float2(fragCoord.x + jitterX, fragCoord.y);
-    float2 pR = clamp(sampleBase + float2(chromaPx, 0.0), float2(0.0), uResolution - float2(1.0));
-    float2 pG = clamp(sampleBase,                          float2(0.0), uResolution - float2(1.0));
-    float2 pB = clamp(sampleBase - float2(chromaPx, 0.0), float2(0.0), uResolution - float2(1.0));
+    // Subtle phosphor scanlines only while radar beam is active
+    float motionAmt = clamp(env + abs(uDrag) * 0.35, 0.0, 1.0);
+    float scanline = 0.94 + 0.06 * sin(fragCoord.y * 1.85);
+    col.rgb *= half(mix(1.0, scanline, motionAmt * 0.65));
 
-    half4 cR = contents.eval(pR);
-    half4 cG = contents.eval(pG);
-    half4 cB = contents.eval(pB);
-    half4 col = half4(cR.r, cG.g, cB.b, cG.a);
-
-    // Subtle phosphor CRT scanlines while active
-    float motionAmt = clamp(env + abs(uDrag) * 0.5, 0.0, 1.0);
-    float scanline = 0.88 + 0.12 * sin(fragCoord.y * 1.85);
-    col.rgb *= half(mix(1.0, scanline, motionAmt * 0.70));
-
-    // Full-dial CRT Radar Sweep from center out to perimeter (clearly visible on pure black!)
+    // Smooth full-dial phosphor radar sweep from center to outer bezel
     float2 rel = (fragCoord - center) / minDim;
     float r = length(rel);
-    float radarDisk = smoothstep(0.02, 0.08, r) * (1.0 - smoothstep(0.482, 0.502, r));
-    float rimBand = smoothstep(0.34, 0.44, r) * (1.0 - smoothstep(0.482, 0.502, r));
+    float radarDisk = smoothstep(0.02, 0.08, r) * (1.0 - smoothstep(0.482, 0.500, r));
+    float rimBand = smoothstep(0.35, 0.44, r) * (1.0 - smoothstep(0.482, 0.500, r));
 
-    float angle = atan(rel.y, rel.x);
-    float beamAngle = -1.5707963 + uDir * (p * 6.2831853);
-    float diff = (angle - beamAngle) * uDir;
+    float angle = r > 0.001 ? atan(rel.y, rel.x) : 0.0;
+    float beamAngle = -1.5707963 + dir * (p * 6.2831853);
+    float diff = (angle - beamAngle) * dir;
     float twoPi = 6.2831853;
-    float wrapped = diff - twoPi * floor((diff + twoPi) / twoPi); // [-2pi..0)
+    float wrapped = diff - twoPi * floor((diff + twoPi) / twoPi);
 
-    // Wide luminous phosphor persistence wedge (~105 deg) + sharp bright leading line
-    float wedge = exp(wrapped * 1.9) * smoothstep(-2.3, 0.0, wrapped);
-    float dLine = abs(wrapped) / 0.055;
+    float wedge = exp(wrapped * 2.4) * smoothstep(-1.9, 0.0, wrapped);
+    float dLine = abs(wrapped) / 0.042;
     float leadingBeam = exp(-(dLine * dLine));
 
-    // Boost underlying radar tick marks & crosshair rings as the beam sweeps over them
-    float artBoost = (wedge * 1.15 + leadingBeam * 1.8) * radarDisk * env;
-    col.rgb = clamp(col.rgb * half(1.0 + artBoost), half3(0.0), half3(1.0));
+    float artBoost = (wedge * 0.75 + leadingBeam * 1.25) * radarDisk * env;
+    col.rgb = clamp(col.rgb * half(1.0 + artBoost), half3(0.0), half3(col.a));
 
-    // Visible additive green/amber phosphor glow across the dark center + bright leading needle
-    float radialWeight = mix(0.28, 0.52, smoothstep(0.06, 0.46, r));
-    float beamAdd = (wedge * radialWeight + leadingBeam * 0.78) * radarDisk * env;
+    float radialWeight = mix(0.16, 0.34, smoothstep(0.06, 0.46, r));
+    float beamAdd = (wedge * radialWeight + leadingBeam * 0.52) * radarDisk * env;
 
-    // Crisp sonar ping ring from exact touch origin
+    // Thin crisp sonar ping from exact touch origin
     float distO = length(fragCoord - uOrigin) / minDim;
-    float dPing = (distO - p * 0.72) / 0.032;
-    float originPing = exp(-(dPing * dPing)) * env * 0.48;
+    float dPing = (distO - p * 0.72) / 0.018;
+    float originPing = exp(-(dPing * dPing)) * env * 0.28;
 
-    // Smooth live drag rim wake
-    float dragWake = abs(uDrag) * 0.36 * rimBand * smoothstep(-0.1, 0.45, rel.x * sign(uDrag));
+    float pull = clamp(uDrag, -1.0, 1.0);
+    float dragWake = abs(pull) * 0.22 * rimBand * smoothstep(-0.08, 0.45, rel.x * sign(pull));
 
     float3 addLight = uAccent * (beamAdd + originPing + dragWake)
-        + float3(0.88, 1.0, 0.92) * (leadingBeam * radarDisk * env * 0.36);
-    col.rgb = clamp(col.rgb + half3(addLight), half3(0.0), half3(1.0));
+        + float3(0.88, 1.0, 0.92) * (leadingBeam * radarDisk * env * 0.22);
+    col.rgb = clamp(col.rgb + half3(addLight) * col.a, half3(0.0), half3(col.a));
     return col;
 }
 """
 
 /**
- * E-INK ZEN:
- * - Serene liquid sumi-e water ripple radiating from exact touch origin
- * - Dual concentric sine wave refraction gently bending mountains, ink ring & both cloud layers
- * - Soft warm-ivory / parchment-gold specular crest + subtle directional mist sheen
+ * E-INK ZEN (refined):
+ * - Serene restrained sumi-e water ripple radiating from exact touch origin
+ * - Gently bends mountains, ink ring & drifting cloud layers with zero harsh flash
  */
 private const val EINK_ZEN_AGSL = """
 uniform shader contents;
@@ -313,33 +282,35 @@ uniform float uDrag;
 uniform float3 uAccent;
 
 half4 main(float2 fragCoord) {
-    float minDim = min(uResolution.x, uResolution.y);
+    float minDim = max(min(uResolution.x, uResolution.y), 1.0);
     float p = clamp(uProgress, 0.0, 1.0);
-    float fade = sin(p * 3.14159265) * (1.0 - p * 0.25);
+    float fade = smoothstep(0.0, 0.10, p) * (1.0 - smoothstep(0.66, 1.0, p));
 
-    // Concentric sumi-e water ripple from finger origin
     float2 toOrigin = fragCoord - uOrigin;
-    float dist = length(toOrigin) / minDim;
-    float waveFront = p * 0.92;
+    float distPx = length(toOrigin);
+    float dist = distPx / minDim;
+    float waveFront = p * 0.90;
     float delta = dist - waveFront;
-    float dEnv = delta / 0.095;
+    float dEnv = delta / 0.075;
     float env = exp(-(dEnv * dEnv)) * fade;
-    float rippleWave = sin(delta * 40.0) * env;
+    float rippleWave = sin(delta * 34.0) * env;
 
-    float2 dirO = toOrigin / max(length(toOrigin), 1.0);
-    float2 displaced = clamp(fragCoord - dirO * (rippleWave * 9.0), float2(0.0), uResolution - float2(1.0));
-    half4 col = contents.eval(displaced);
+    float2 dirO = toOrigin / max(distPx, 1.0);
+    float2 displaced = clamp(fragCoord - dirO * (rippleWave * 5.2), float2(0.5), uResolution - float2(0.5));
+    half4 src = contents.eval(displaced);
+    half4 col = half4(src.r, src.g, src.b, src.a);
 
-    // Soft ink-paper luminous crest on water ripple + directional mist sheen
-    float crest = max(rippleWave, 0.0) * 0.30;
-    float dHalo = (dist - waveFront) / 0.042;
-    float outerHalo = exp(-(dHalo * dHalo)) * fade * 0.22;
+    float crest = max(rippleWave, 0.0) * 0.18;
+    float dHalo = (dist - waveFront) / 0.032;
+    float outerHalo = exp(-(dHalo * dHalo)) * fade * 0.12;
 
     float2 rel = (fragCoord - uResolution * 0.5) / minDim;
-    float dirSheen = smoothstep(-0.2, 0.48, rel.x * uDir) * fade * 0.09;
-    float dragBreath = abs(uDrag) * 0.16 * smoothstep(0.0, 0.48, rel.x * sign(uDrag) + 0.15);
+    float dirSheen = smoothstep(-0.15, 0.48, rel.x * uDir) * fade * 0.05;
+    float pull = clamp(uDrag, -1.0, 1.0);
+    float dragBreath = abs(pull) * 0.10 * smoothstep(0.0, 0.48, rel.x * sign(pull) + 0.15);
 
-    col.rgb = clamp(col.rgb + half3(uAccent * (crest + outerHalo + dirSheen + dragBreath)), half3(0.0), half3(1.0));
+    col.rgb = clamp(col.rgb + half3(uAccent * (crest + outerHalo + dirSheen + dragBreath)) * col.a,
+                    half3(0.0), half3(col.a));
     return col;
 }
 """
@@ -733,6 +704,135 @@ half4 main(float2 fragCoord) {
     light += silver * head * env * bezel * bevel * 0.18;
     light += mix(ice, accent, 0.12) * dragLight * bevel * 0.10;
     col.rgb = clamp(col.rgb * half(1.0 + glint) + half3(light) * col.a,
+                    half3(0.0), half3(col.a));
+    return col;
+}
+"""
+
+/**
+ * CHRONO BRASS (designed by Claude Fable 5.2):
+ * - Fine warm-ivory sapphire crest + champagne shoulder from the exact touch origin
+ * - Directional polished-metal specular sweep around the brass bezel (champagne gold on
+ *   NEXT, bronze-silver on PREV) that catches the engraved gold indices
+ * - Counter-moving sheen on the skeleton wheel + live drag rail response
+ */
+private const val CHRONO_BRASS_AGSL = """
+uniform shader contents;
+uniform float2 uResolution;
+uniform float2 uOrigin;
+uniform float uProgress;
+uniform float uDir;
+uniform float uDrag;
+uniform float3 uAccent;
+
+// Unit complex product: adds two bearings without ever unwrapping an angle.
+float2 chronoMul(float2 a, float2 b) {
+    return float2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+}
+
+half4 main(float2 fragCoord) {
+    float2 resolution = max(uResolution, float2(1.0));
+    float dim = max(min(resolution.x, resolution.y), 1.0);
+    float2 center = resolution * 0.5;
+    float2 rel = (fragCoord - center) / dim;
+    float radius = length(rel);
+    float2 radial = rel / max(radius, 0.0001);
+    float px = 1.0 / dim;
+    float p = clamp(uProgress, 0.0, 1.0);
+    float pull = clamp(uDrag, -1.0, 1.0);
+    float dir = uDir < 0.0 ? -1.0 : 1.0;
+    float env = smoothstep(0.0, 0.06, p)
+              * (1.0 - smoothstep(0.74, 1.0, p));
+
+    float disk = 1.0 - smoothstep(0.490, 0.500, radius);
+    float material = smoothstep(0.322, 0.328, radius) * disk;
+    float bezel = smoothstep(0.4125, 0.4165, radius)
+                * (1.0 - smoothstep(0.4885, 0.4925, radius));
+    float gear = smoothstep(0.324, 0.329, radius)
+               * (1.0 - smoothstep(0.4045, 0.4095, radius));
+
+    // Crest from the exact touch origin; the far edge is crossed by p = 0.74.
+    float2 delta = fragCoord - uOrigin;
+    float distPx = length(delta);
+    float2 normal = delta / max(distPx, 1.0);
+    float reach = 0.50 + length(uOrigin - center) / dim;
+    float wave = distPx / dim - p * (reach + 0.03) / 0.74;
+    float c0 = wave / (1.15 * px);
+    float c1 = (wave + 5.0 * px) / (4.0 * px);
+    float c2 = (wave + 15.0 * px) / (15.0 * px);
+    float lead = exp(-c0 * c0) * env;
+    float shoulder = exp(-c1 * c1) * env;
+    float glow = exp(-c2 * c2) * env;
+    // Crystal caustic: strongest along the 10:30 key-light axis.
+    float2 keyLight = float2(-0.7071068, -0.7071068);
+    float facet = dot(normal, keyLight);
+    float glint = 0.40 + 0.60 * facet * facet;
+
+    // Sub-pixel compression on the metal only; the black centre is never displaced.
+    float2 sampleAt = clamp(
+        fragCoord - normal * ((lead * 0.70 + shoulder * 0.30) * material),
+        float2(0.5), resolution - float2(0.5));
+    half4 src = contents.eval(sampleAt);
+    half4 col = half4(src.r, src.g, src.b, src.a);
+    float lum = dot(float3(src.r, src.g, src.b), float3(0.2126, 0.7152, 0.0722));
+    float engraved = smoothstep(0.14, 0.58, lum);
+
+    // Specular head starts at the touch bearing. Centre taps use twelve o'clock.
+    // Screen y points down, so a positive turn is clockwise.
+    float2 originRel = uOrigin - center;
+    float originLength = length(originRel);
+    float2 start = originLength > 1.0
+                 ? originRel / max(originLength, 1.0) : float2(0.0, -1.0);
+    float travel = dir * 4.40 * p;
+    float2 heading = chronoMul(start, float2(cos(travel), sin(travel)));
+    // gap.x = cos(bearing - head), gap.y = sin(bearing - head).
+    float2 gap = float2(dot(radial, heading),
+                        radial.y * heading.x - radial.x * heading.y);
+    float gx = clamp(gap.x, -1.0, 1.0);
+    float core = exp((gx - 1.0) * 300.0);
+    float lobe = exp((gx - 1.0) * 16.0);
+    float2 behind = chronoMul(gap, float2(cos(0.22), dir * sin(0.22)));
+    float wake = exp((clamp(behind.x, -1.0, 1.0) - 1.0) * 44.0);
+    float twin = exp((-gx - 1.0) * 22.0);
+    float sweep = (0.90 * core + 0.40 * lobe + 0.22 * wake + 0.14 * twin) * env;
+
+    // The wheel answers the other way at 0.42x, like the Canvas plane beneath it.
+    float counterTravel = -0.42 * travel;
+    float2 counterHeading = chronoMul(start, float2(cos(counterTravel),
+                                                    sin(counterTravel)));
+    float counterLobe = exp((clamp(dot(radial, counterHeading), -1.0, 1.0) - 1.0)
+                            * 9.0) * env;
+
+    // Polished rails at r = 228.4 and r = 200.4 of the 480-unit dial.
+    float railA = (radius - 0.4758) / (1.5 * px);
+    float railB = (radius - 0.4175) / (1.3 * px);
+    float rails = max(exp(-railA * railA), exp(-railB * railB));
+
+    // Pull magnitude removes the sign discontinuity at zero.
+    float side = smoothstep(0.0, 0.90, radial.x * sign(pull));
+    float dragLight = abs(pull) * side * bezel;
+
+    float3 ivory = float3(1.0, 0.957, 0.863);
+    float3 champagne = float3(1.0, 0.851, 0.541);
+    float3 bronzeSilver = float3(0.765, 0.788, 0.796);
+    float3 accent = clamp(uAccent, float3(0.0), float3(1.0));
+    // Matching resolver accents give exactly champagne / bronze-silver.
+    float3 metal = mix(dir > 0.0 ? champagne : bronzeSilver, accent, 0.18);
+    float3 crestTint = mix(ivory, metal, 0.24);
+
+    float3 light = disk * (crestTint * lead * glint * 0.50
+                         + metal * shoulder * 0.13
+                         + metal * glow * 0.035);
+    light += metal * sweep * bezel * (rails * 0.46 + engraved * 0.40 + 0.03);
+    light += ivory * core * env * bezel * (rails * 0.40 + engraved * 0.30);
+    light += mix(metal, ivory, 0.35) * dragLight
+           * (rails * 0.16 + engraved * 0.07 + 0.02);
+    // Multiplication lifts sampled engraving; addition is what reads on OLED black.
+    float boost = material * (lead * 0.60 + shoulder * 0.22)
+                + bezel * sweep * 0.90
+                + gear * counterLobe * 0.34
+                + dragLight * 0.18;
+    col.rgb = clamp(col.rgb * half(1.0 + boost) + half3(light) * col.a,
                     half3(0.0), half3(col.a));
     return col;
 }
