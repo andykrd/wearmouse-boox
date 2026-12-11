@@ -1,5 +1,9 @@
 # Boox Turner — Backlog & Release Queue
 
+## Shipped in `v0.9.21-beta` (Astral Compass Procedural Skin by GPT 6.2 Astra)
+- [x] **New `Astral Compass` procedural watch-face skin (0 KB bitmaps)** — designed by `gpt-6.2-astra` via Orca: 72-division platinum/midnight outer scale with kite-shaped 45°/90° diamond indices, counter-rotating (`-0.48×`) eccentric brass/gilt astrolabe orbits with constellations & 3-stage lunar phase register, and 4 fixed split-facet sapphire glass pointers ([AstralCompassCanvas.kt](app/src/main/java/com/andykrd/booxturner/ui/AstralCompassCanvas.kt), [astral_compass_spec.md](docs/designs/astral_compass_spec.md)).
+- [x] **Bespoke `ASTRAL_COMPASS_AGSL` shader** — celestial silver-sapphire gravitational ripple from exact touch point + rounded-nose orbital shooting-star comet with glittering stardust grains; strictly bypassed (`renderEffect = null`) during rotary bezel turns and idle.
+
 ## Shipped in `v0.9.20-beta` (Clean Bezel Mode & Skin Cleanup)
 - [x] **Removed `Graffiti Street` skin** (code, AGSL shader, and WebP drawable deleted cleanly).
 - [x] **Silent & minimal rotary bezel mode** — suppressed duplicate app haptic on bezel turns (native watch bezel click stays crisp) and simplified bezel animation to pure smooth dial/cloud rotation without heavy shader sweeps (full AGSL shaders + haptic remain active on taps and swipes).

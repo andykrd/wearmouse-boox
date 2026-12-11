@@ -23,6 +23,7 @@ internal enum class SkinShaderPreset {
     CYBER_NEON,
     RETRO_TERMINAL,
     EINK_ZEN,
+    ASTRAL_COMPASS,
     GLASS_RIPPLE
 }
 
@@ -30,6 +31,7 @@ internal fun resolveShaderPreset(bg: ReaderBackground): SkinShaderPreset = when 
     ReaderBackground.CYBER_NEON -> SkinShaderPreset.CYBER_NEON
     ReaderBackground.RETRO_TERMINAL -> SkinShaderPreset.RETRO_TERMINAL
     ReaderBackground.EINK_ZEN -> SkinShaderPreset.EINK_ZEN
+    ReaderBackground.ASTRAL_COMPASS -> SkinShaderPreset.ASTRAL_COMPASS
     ReaderBackground.AMOLED_BLACK -> SkinShaderPreset.NONE
     ReaderBackground.ALBUM_ART,
     ReaderBackground.MIDNIGHT_AURORA,
@@ -120,6 +122,7 @@ internal class SkinShaderPool {
         SkinShaderPreset.CYBER_NEON -> CYBER_NEON_AGSL
         SkinShaderPreset.RETRO_TERMINAL -> RETRO_TERMINAL_AGSL
         SkinShaderPreset.EINK_ZEN -> EINK_ZEN_AGSL
+        SkinShaderPreset.ASTRAL_COMPASS -> ASTRAL_COMPASS_AGSL
         SkinShaderPreset.GLASS_RIPPLE -> GLASS_RIPPLE_AGSL
         SkinShaderPreset.NONE -> GLASS_RIPPLE_AGSL
     }
@@ -328,6 +331,78 @@ half4 main(float2 fragCoord) {
     float dragBreath = abs(uDrag) * 0.16 * smoothstep(0.0, 0.48, rel.x * sign(uDrag) + 0.15);
 
     col.rgb = clamp(col.rgb + half3(uAccent * (crest + outerHalo + dirSheen + dragBreath)), half3(0.0), half3(1.0));
+    return col;
+}
+"""
+
+/**
+ * ASTRAL COMPASS (designed by GPT 6.2 Astra):
+ * - Single-sample celestial gravitational ripple radiating from exact touch origin
+ * - Narrow silver crest inside sapphire halo that illuminates astrolabe ticks & stars
+ * - Rounded-nose orbital shooting-star comet with sparkling stardust grains attached to orbit
+ */
+private const val ASTRAL_COMPASS_AGSL = """
+uniform shader contents;
+uniform float2 uResolution;
+uniform float2 uOrigin;
+uniform float uProgress;
+uniform float uDir;
+uniform float uDrag;
+uniform float3 uAccent;
+
+half4 main(float2 fragCoord) {
+    float dim = max(min(uResolution.x, uResolution.y), 1.0);
+    float2 center = 0.5 * uResolution;
+    float2 rel = (fragCoord - center) / dim;
+    float radius = length(rel);
+    float p = clamp(uProgress, 0.0, 1.0);
+    float env = smoothstep(0.0, 0.085, p) * (1.0 - smoothstep(0.58, 1.0, p));
+
+    float2 delta = fragCoord - uOrigin;
+    float distPx = length(delta);
+    float reach = 0.50 + length(uOrigin - center) / dim;
+    float wave = distPx / dim - p * reach;
+    float narrow = wave / 0.0075;
+    float broad = wave / 0.025;
+    float crest = exp(-narrow * narrow) * env;
+    float halo = exp(-broad * broad) * env;
+    float2 normal = delta / max(distPx, 1.0);
+    float2 sampleAt = clamp(fragCoord - normal * (halo * 0.005 * dim),
+                            float2(0.5), uResolution - float2(0.5));
+    half4 src = contents.eval(sampleAt);
+    half4 col = half4(src.r, src.g, src.b, src.a);
+
+    float dir = uDir < 0.0 ? -1.0 : 1.0;
+    float tau = 6.2831853;
+    float angle = radius > 0.001 ? atan(rel.y, rel.x) : 0.0;
+    float headAngle = -1.5707963 + dir * (4.72 * p);
+    float signedGap = dir * (angle - headAngle);
+    float gap = signedGap - tau * floor(signedGap / tau + 0.5);
+    float lane = (radius - 0.463) / 0.0038;
+    float orbit = exp(-lane * lane);
+    float nose = gap / 0.031;
+    float head = exp(-nose * nose) * orbit;
+    float tail = smoothstep(-1.30, -0.02, gap) * (1.0 - smoothstep(-0.02, 0.012, gap));
+    tail = tail * tail;
+    float dustLane = (radius - 0.468 - 0.0025 * sin(23.0 * angle)) / 0.0019;
+    float grains = smoothstep(0.71, 0.99, cos(83.0 * angle + sin(9.0 * angle)));
+    float dust = exp(-dustLane * dustLane) * grains * tail;
+
+    float rim = smoothstep(0.408, 0.453, radius) * (1.0 - smoothstep(0.48, 0.493, radius));
+    float pull = clamp(uDrag, -1.0, 1.0);
+    float side = smoothstep(0.05, 0.44, rel.x * sign(pull));
+    float dragLight = 0.16 * abs(pull) * side * rim;
+    float boost = halo * smoothstep(0.30, 0.32, radius) * 0.87
+                + env * rim * (head + tail * 0.32);
+
+    float3 silver = float3(0.84, 0.93, 1.0);
+    float3 metal = dir > 0.0 ? float3(0.57, 0.79, 1.0) : float3(0.96, 0.70, 0.39);
+    metal = mix(metal, uAccent, 0.28);
+    float3 light = float3(0.14, 0.32, 0.76) * halo * 0.23 + silver * crest * 0.28;
+    light += metal * (env * (orbit * tail * 0.56 + dust * 0.46) + dragLight);
+    light += mix(metal, silver, 0.72) * head * env * 0.92;
+    col.rgb = clamp(col.rgb * half(1.0 + boost) + half3(light) * col.a,
+                    half3(0.0), half3(col.a));
     return col;
 }
 """

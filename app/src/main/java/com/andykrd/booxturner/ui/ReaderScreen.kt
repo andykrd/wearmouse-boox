@@ -151,6 +151,20 @@ private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) 
         dialStepDegrees = 12f
     )
 
+    ReaderBackground.ASTRAL_COMPASS -> ReaderSkinStyle(
+        bgDrawableRes = null,
+        primaryColor = Color(0xFFE0E7F1),
+        secondaryColor = Color(0xFFA0B1C9),
+        nextFlashColor = Color(0xFF98D6FF),
+        prevFlashColor = Color(0xFFE5B978),
+        ringIdleColor = Color.Transparent,
+        fontFamily = FontFamily.SansSerif,
+        nextLabel = "NEXT",
+        bouncePeakScale = 1.04f,
+        motionStyle = SkinMotionStyle.ROTARY_DIAL,
+        dialStepDegrees = 15f
+    )
+
     else -> ReaderSkinStyle()
 }
 
@@ -229,6 +243,7 @@ fun ReaderScreen(
                 val shaderDurationMs = when (settings.readerBackground) {
                     ReaderBackground.EINK_ZEN -> 860
                     ReaderBackground.RETRO_TERMINAL -> 840
+                    ReaderBackground.ASTRAL_COMPASS -> 780
                     ReaderBackground.CYBER_NEON -> 760
                     else -> 620
                 }
@@ -261,6 +276,12 @@ fun ReaderScreen(
             }
             when (skin.motionStyle) {
                 SkinMotionStyle.ROTARY_DIAL -> {
+                    if (!wasBezel && settings.readerBackground == ReaderBackground.ASTRAL_COMPASS) {
+                        launch(NormalMotionScale) {
+                            bgFlashAlpha.snapTo(0.85f)
+                            bgFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing))
+                        }
+                    }
                     if (!wasSwipe) {
                         launch(NormalMotionScale) {
                             bgDialAngle.animateTo(
@@ -395,6 +416,15 @@ fun ReaderScreen(
             .background(Color.Black)
             .onRotaryScrollEvent { event ->
                 if (!settings.rotaryEnabled || hudOverlayLock) return@onRotaryScrollEvent false
+                // Immediately latch pure mechanical mode on rotary input, cancelling any touch ripple
+                if (!lastTurnWasBezel) {
+                    lastTurnWasBezel = true
+                    animScope.launch {
+                        shaderProgress.snapTo(0f)
+                        liveDrag.snapTo(0f)
+                        bgFlashAlpha.snapTo(0f)
+                    }
+                }
                 val effectiveDelta = GestureClassifier.effectiveRotaryDelta(
                     rawVerticalScrollPixels = event.verticalScrollPixels,
                     inverted = settings.invertDirection
@@ -441,17 +471,21 @@ fun ReaderScreen(
                     .fillMaxSize()
                     .graphicsLayer {
                         alpha = backgroundAlpha
-                        renderEffect = shaderPool.buildRenderEffect(
-                            preset = shaderPreset,
-                            widthPx = size.width,
-                            heightPx = size.height,
-                            originX = turnOrigin.x,
-                            originY = turnOrigin.y,
-                            progress = shaderProgress.value,
-                            dirSign = shaderDirSign,
-                            dragNormalized = liveDrag.value,
-                            accentColor = shaderAccent
-                        )
+                        renderEffect = if (lastTurnWasBezel) {
+                            null
+                        } else {
+                            shaderPool.buildRenderEffect(
+                                preset = shaderPreset,
+                                widthPx = size.width,
+                                heightPx = size.height,
+                                originX = turnOrigin.x,
+                                originY = turnOrigin.y,
+                                progress = shaderProgress.value,
+                                dirSign = shaderDirSign,
+                                dragNormalized = liveDrag.value,
+                                accentColor = shaderAccent
+                            )
+                        }
                     }
             ) {
                 when (settings.readerBackground) {
@@ -482,6 +516,19 @@ fun ReaderScreen(
                     }
 
                     ReaderBackground.AMOLED_BLACK -> Unit
+
+                    ReaderBackground.ASTRAL_COMPASS -> {
+                        val dragVal = if (lastTurnWasBezel) 0f else liveDrag.value
+                        val outerPhase = bgDialAngle.value + dragVal * 18f
+                        AstralCompassBackground(
+                            outerAngleDeg = outerPhase,
+                            innerAngleDeg = -0.48f * outerPhase,
+                            dragNormalized = dragVal,
+                            flashAlpha = if (lastTurnWasBezel) 0f else bgFlashAlpha.value,
+                            accentColor = shaderAccent,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
 
                     ReaderBackground.EINK_ZEN,
                     ReaderBackground.CYBER_NEON,
@@ -729,6 +776,7 @@ fun ReaderScreen(
                                     (!swipeFired && GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs) &&
                                         abs(dx) > abs(dy) * 1.15f && abs(dx) > 6f))
                             if (allowHorizontalFollow) {
+                                if (lastTurnWasBezel) lastTurnWasBezel = false
                                 val followSign = if (curSettings.invertDirection) -1f else 1f
                                 val norm = tanh(((dx * followSign) / (swipeThresholdPx * 2.2f)).toDouble()).toFloat()
                                 animScope.launch { liveDrag.snapTo(norm) }
