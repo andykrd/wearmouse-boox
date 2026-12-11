@@ -1,5 +1,9 @@
 # Boox Turner — Backlog & Release Queue
 
+## Shipped in `v0.9.22-beta` (Liquid Mercury Procedural Skin by GPT 6 Astra)
+- [x] **New `Liquid Mercury` procedural watch-face skin (0 KB bitmaps)** — designed by `gpt-6-astra` via Orca: 256-point `EvenOdd` sculpted dark gunmetal torus with tapered chrome studio softbox reflections, 3 shaded satellite mercury droplets, 2 counter-flowing meniscus arcs, and explicit 146 px black center guard ([LiquidMercuryCanvas.kt](app/src/main/java/com/andykrd/booxturner/ui/LiquidMercuryCanvas.kt), [liquid_mercury_spec.md](docs/designs/liquid_mercury_spec.md)).
+- [x] **Bespoke `LIQUID_MERCURY_AGSL` shader** — 3-crest capillary surface-tension ripple from exact touch origin with analytic thin-film pearl dispersion + periodic molten chrome surge around the torus; strictly bypassed (`renderEffect = null`) during rotary bezel turns and idle.
+
 ## Shipped in `v0.9.21-beta` (Astral Compass Procedural Skin by GPT 6.2 Astra)
 - [x] **New `Astral Compass` procedural watch-face skin (0 KB bitmaps)** — designed by `gpt-6.2-astra` via Orca: 72-division platinum/midnight outer scale with kite-shaped 45°/90° diamond indices, counter-rotating (`-0.48×`) eccentric brass/gilt astrolabe orbits with constellations & 3-stage lunar phase register, and 4 fixed split-facet sapphire glass pointers ([AstralCompassCanvas.kt](app/src/main/java/com/andykrd/booxturner/ui/AstralCompassCanvas.kt), [astral_compass_spec.md](docs/designs/astral_compass_spec.md)).
 - [x] **Bespoke `ASTRAL_COMPASS_AGSL` shader** — celestial silver-sapphire gravitational ripple from exact touch point + rounded-nose orbital shooting-star comet with glittering stardust grains; strictly bypassed (`renderEffect = null`) during rotary bezel turns and idle.

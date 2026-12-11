@@ -6,6 +6,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -165,6 +166,20 @@ private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) 
         dialStepDegrees = 15f
     )
 
+    ReaderBackground.LIQUID_MERCURY -> ReaderSkinStyle(
+        bgDrawableRes = null,
+        primaryColor = Color(0xFFE6EDF3),
+        secondaryColor = Color(0xFF9BAAB8),
+        nextFlashColor = Color(0xFFCCE9F5),
+        prevFlashColor = Color(0xFFE9C6B7),
+        ringIdleColor = Color.Transparent,
+        fontFamily = FontFamily.SansSerif,
+        nextLabel = "NEXT",
+        bouncePeakScale = 1.025f,
+        motionStyle = SkinMotionStyle.ROTARY_DIAL,
+        dialStepDegrees = 18f
+    )
+
     else -> ReaderSkinStyle()
 }
 
@@ -245,13 +260,19 @@ fun ReaderScreen(
                     ReaderBackground.RETRO_TERMINAL -> 840
                     ReaderBackground.ASTRAL_COMPASS -> 780
                     ReaderBackground.CYBER_NEON -> 760
+                    ReaderBackground.LIQUID_MERCURY -> 620
                     else -> 620
+                }
+                val shaderEasing = if (settings.readerBackground == ReaderBackground.LIQUID_MERCURY) {
+                    LinearEasing
+                } else {
+                    FastOutSlowInEasing
                 }
                 launch(NormalMotionScale) {
                     shaderProgress.snapTo(0.004f)
                     shaderProgress.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = shaderDurationMs, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = shaderDurationMs, easing = shaderEasing)
                     )
                     shaderProgress.snapTo(0f)
                 }
@@ -525,6 +546,17 @@ fun ReaderScreen(
                             innerAngleDeg = -0.48f * outerPhase,
                             dragNormalized = dragVal,
                             flashAlpha = if (lastTurnWasBezel) 0f else bgFlashAlpha.value,
+                            accentColor = shaderAccent,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    ReaderBackground.LIQUID_MERCURY -> {
+                        val dragVal = if (lastTurnWasBezel) 0f else liveDrag.value
+                        LiquidMercuryBackground(
+                            flowAngleDeg = bgDialAngle.value + dragVal * 18f,
+                            dragNormalized = dragVal,
+                            flashAlpha = 0f,
                             accentColor = shaderAccent,
                             modifier = Modifier.fillMaxSize()
                         )

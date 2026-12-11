@@ -46,6 +46,7 @@ enum class ReaderBackground(val label: String) {
     CYBER_NEON("Cyber Neon"),
     RETRO_TERMINAL("Retro Terminal"),
     ASTRAL_COMPASS("Astral Compass"),
+    LIQUID_MERCURY("Liquid Mercury"),
     MIDNIGHT_AURORA("Midnight Aurora"),
     WARM_AMBER("Warm Reading"),
     EMERALD_MIST("Emerald Mist"),

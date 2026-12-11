@@ -24,6 +24,7 @@ internal enum class SkinShaderPreset {
     RETRO_TERMINAL,
     EINK_ZEN,
     ASTRAL_COMPASS,
+    LIQUID_MERCURY,
     GLASS_RIPPLE
 }
 
@@ -32,6 +33,7 @@ internal fun resolveShaderPreset(bg: ReaderBackground): SkinShaderPreset = when 
     ReaderBackground.RETRO_TERMINAL -> SkinShaderPreset.RETRO_TERMINAL
     ReaderBackground.EINK_ZEN -> SkinShaderPreset.EINK_ZEN
     ReaderBackground.ASTRAL_COMPASS -> SkinShaderPreset.ASTRAL_COMPASS
+    ReaderBackground.LIQUID_MERCURY -> SkinShaderPreset.LIQUID_MERCURY
     ReaderBackground.AMOLED_BLACK -> SkinShaderPreset.NONE
     ReaderBackground.ALBUM_ART,
     ReaderBackground.MIDNIGHT_AURORA,
@@ -123,6 +125,7 @@ internal class SkinShaderPool {
         SkinShaderPreset.RETRO_TERMINAL -> RETRO_TERMINAL_AGSL
         SkinShaderPreset.EINK_ZEN -> EINK_ZEN_AGSL
         SkinShaderPreset.ASTRAL_COMPASS -> ASTRAL_COMPASS_AGSL
+        SkinShaderPreset.LIQUID_MERCURY -> LIQUID_MERCURY_AGSL
         SkinShaderPreset.GLASS_RIPPLE -> GLASS_RIPPLE_AGSL
         SkinShaderPreset.NONE -> GLASS_RIPPLE_AGSL
     }
@@ -401,6 +404,113 @@ half4 main(float2 fragCoord) {
     float3 light = float3(0.14, 0.32, 0.76) * halo * 0.23 + silver * crest * 0.28;
     light += metal * (env * (orbit * tail * 0.56 + dust * 0.46) + dragLight);
     light += mix(metal, silver, 0.72) * head * env * 0.92;
+    col.rgb = clamp(col.rgb * half(1.0 + boost) + half3(light) * col.a,
+                    half3(0.0), half3(col.a));
+    return col;
+}
+"""
+
+/**
+ * LIQUID MERCURY (designed by GPT 6 Astra):
+ * - Single-sample capillary 3-crest surface-tension ripple from exact touch origin
+ * - Analytic thin-film pearl dispersion confined to the liquid crest
+ * - Periodic molten chrome surge around the mercury torus + live drag sheen
+ */
+private const val LIQUID_MERCURY_AGSL = """
+uniform shader contents;
+uniform float2 uResolution;
+uniform float2 uOrigin;
+uniform float uProgress;
+uniform float uDir;
+uniform float uDrag;
+uniform float3 uAccent;
+
+half4 main(float2 fragCoord) {
+    float dim = max(min(uResolution.x, uResolution.y), 1.0);
+    float2 center = uResolution * 0.5;
+    float2 rel = (fragCoord - center) / dim;
+    float radius = length(rel);
+    float2 radial = rel / max(radius, 0.0001);
+    float2 tangent = float2(-radial.y, radial.x);
+    float p = clamp(uProgress, 0.0, 1.0);
+    float pull = clamp(uDrag, -1.0, 1.0);
+    float dir = uDir < 0.0 ? -1.0 : 1.0;
+    float env = smoothstep(0.0, 0.07, p)
+              * (1.0 - smoothstep(0.68, 1.0, p));
+
+    // Exact input origin, not the dial center. The farthest rim is crossed
+    // before fade-out even when the finger starts on the opposite edge.
+    float2 fromTouch = fragCoord - uOrigin;
+    float touchDistance = length(fromTouch);
+    float2 waveNormal = fromTouch / max(touchDistance, 1.0);
+    float reach = 0.50 + length(uOrigin - center) / dim;
+    float front = p * (reach + 0.09) * 1.30;
+    float wave = touchDistance / dim - front;
+    float envelopeX = wave / 0.063;
+    float packet = exp(-(envelopeX * envelopeX)) * env;
+    float capillary = sin(wave * 225.0) * packet;
+
+    // Three narrow, unequal crests: fluid surface tension rather than a glow disk.
+    float c0 = wave / 0.0038;
+    float c1 = (wave + 0.027) / 0.0050;
+    float c2 = (wave + 0.054) / 0.0065;
+    float lead = exp(-(c0 * c0));
+    float second = exp(-(c1 * c1));
+    float third = exp(-(c2 * c2));
+    float crests = (lead + 0.50 * second + 0.23 * third) * env;
+
+    float rim = smoothstep(0.335, 0.365, radius)
+              * (1.0 - smoothstep(0.482, 0.498, radius));
+    float angle = radius > 0.001 ? atan(rel.y, rel.x) : 0.0;
+    float2 originRel = uOrigin - center;
+    float originAngle = length(originRel) > 1.0
+                      ? atan(originRel.y, originRel.x) : -1.5707963;
+    float headAngle = originAngle + dir * 5.20 * p;
+    float gap = angle - headAngle;
+    // Periodic lobes avoid a visible atan seam at +/- pi.
+    float head = exp((cos(gap) - 1.0) * 24.0);
+    float wake = exp((cos(gap + dir * 0.36) - 1.0) * 7.0);
+    float surge = (0.74 * head + 0.26 * wake) * env;
+    float laneX = (radius - 0.424 - 0.006 * sin(3.0 * angle - p * 9.0 * dir)) / 0.023;
+    float lane = exp(-(laneX * laneX));
+    float thinX = (radius - 0.432 - 0.006 * sin(3.0 * angle - p * 9.0 * dir)) / 0.0038;
+    float thinLane = exp(-(thinX * thinX));
+
+    // Drag sheen is continuous through zero; sign is multiplied by |pull|.
+    float side = smoothstep(-0.15, 0.42, rel.x * sign(pull));
+    float dragSheen = abs(pull) * side * rim;
+    float rimWobble = rim * capillary;
+    float2 offset = waveNormal * (rimWobble * 0.010 * dim);
+    offset += tangent * (rim * surge * sin(gap * 2.0) * 0.005 * dim);
+    offset += radial * (rim * surge * 0.003 * dim);
+    offset += tangent * (dragSheen * pull * 0.0025 * dim);
+    float2 sampleAt = clamp(fragCoord - offset,
+                            float2(0.5), uResolution - float2(0.5));
+    half4 src = contents.eval(sampleAt);
+    half4 col = half4(src.r, src.g, src.b, src.a);
+
+    float3 ice = float3(0.80, 0.92, 0.98);
+    float3 champagne = float3(0.94, 0.78, 0.71);
+    float3 metal = dir > 0.0 ? ice : champagne;
+    metal = mix(metal, clamp(uAccent, float3(0.0), float3(1.0)), 0.22);
+    float3 pearl = float3(0.94, 0.97, 1.0);
+    // Thin-film hue separation is confined to the crest, never rainbow fill.
+    float dispersionPhase = wave * 160.0 + angle * 2.0;
+    float3 dispersion = float3(
+        0.5 + 0.5 * cos(dispersionPhase),
+        0.5 + 0.5 * cos(dispersionPhase + 2.0943951),
+        0.5 + 0.5 * cos(dispersionPhase + 4.1887902)
+    );
+    float3 crestColor = mix(pearl, dispersion, 0.16);
+    float disk = 1.0 - smoothstep(0.490, 0.500, radius);
+    // Additive light is essential: multiplying black cannot reveal a ripple.
+    // The background is opaque, and alpha multiplication preserves premultiplication.
+    float3 light = crestColor * (crests * 0.40 * disk);
+    light += metal * (packet * 0.025 * disk);
+    light += metal * (surge * rim * lane * 0.26);
+    light += pearl * (head * env * rim * thinLane * 0.48);
+    light += mix(metal, pearl, 0.55) * (dragSheen * lane * 0.18);
+    float boost = rim * (abs(capillary) * 0.26 + surge * lane * 0.25);
     col.rgb = clamp(col.rgb * half(1.0 + boost) + half3(light) * col.a,
                     half3(0.0), half3(col.a));
     return col;
