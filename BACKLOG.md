@@ -1,5 +1,11 @@
 # Boox Turner — Backlog & Release Queue
 
+## Shipped in `v0.9.18-beta` (Option A — Apple Watch-grade Motion & Shaders)
+- [x] **Rotary bezel default direction fixed** — clockwise = `NEXT`, counter-clockwise = `PREVIOUS` when `Invert direction = OFF` (tested via `GestureClassifier.effectiveRotaryDelta`).
+- [x] **Hardware-accelerated AGSL `RuntimeShader` engine (`SkinShaders.kt`, API 33+)** — 4 bespoke 60fps shaders (`Cyber Neon` orbital comet + liquid-glass shockwave, `Retro Terminal` CRT sync glitch + phosphor radar sweep, `E-Ink Zen` sumi-e water ripple from touch origin, `Graffiti Street` kinetic chromatic shockwave) + liquid-glass ripple on gradients/Album Art; strictly 0% GPU/battery cost when idle (`renderEffect = null`).
+- [x] **Multi-layer E-Ink Zen parallax** — seamless alpha-feathered `bg_skin_eink_zen_clouds.webp` rendered at two parallax depths drifting over anchored mountains and rippling under the AGSL water-ink shader.
+- [x] **Live interactive drag & bezel physics** — rubber-band follow directly under the finger/bezel with spring rebound (safely paused during resting-finger hold window) + shockwaves radiating from exact tap/swipe coordinates.
+
 ## Shipped in `v0.9.17-beta`
 1. **Default swipe direction: Right (`→`) = NEXT, Left (`←`) = PREV** (`TurnerModels.kt`, `ReaderScreen.kt`, `MainActivity.kt`, `GestureClassifierTest.kt`): `Invert direction` now cleanly flips horizontal swipes + rotary direction + `SWIPE ← PREV` / `SWIPE → PREV` hint without breaking `All Next` taps.
 2. **Fix `DeviceProfile` overwrite on reconnect** (`MainActivity.kt`): persists profile edits to `lastDeviceAddress` even while disconnected/reconnecting so `Go7` reconnect never reverts settings.

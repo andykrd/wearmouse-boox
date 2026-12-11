@@ -1,6 +1,7 @@
 package com.andykrd.booxturner.ui
 
 import android.graphics.BitmapFactory
+import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -35,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +59,7 @@ import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -82,7 +85,9 @@ import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.shared.TapZoneLayout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.tanh
 
 private enum class SkinMotionStyle {
     RIPPLE_ONLY,
@@ -193,14 +198,24 @@ fun ReaderScreen(
         }
     }
 
+    var surfaceSizePx by remember { mutableStateOf(Size(480f, 480f)) }
+    var turnOrigin by remember { mutableStateOf(Offset(240f, 240f)) }
+
     LaunchedEffect(externalTurnEvent) {
         if (externalTurnEvent != null) {
+            turnOrigin = Offset(surfaceSizePx.width * 0.5f, surfaceSizePx.height * 0.5f)
             lastDirection = externalTurnEvent.second
             lastTurnCounter++
         }
     }
 
     val skin = remember(settings.readerBackground) { resolveSkinStyle(settings.readerBackground) }
+    val shaderPreset = remember(settings.readerBackground) { resolveShaderPreset(settings.readerBackground) }
+    val shaderPool = remember { SkinShaderPool() }
+    val animScope = rememberCoroutineScope()
+
+    val shaderProgress = remember { Animatable(0f) }
+    val liveDrag = remember { Animatable(0f) }
     val turnRipple = remember { Animatable(0f) }
     val turnScale = remember { Animatable(1f) }
     val bgDialAngle = remember { Animatable(0f) }
@@ -213,18 +228,32 @@ fun ReaderScreen(
         if (lastTurnCounter > 0L) {
             flashActive = true
             val dirSign = if (lastDirection == PageDirection.PREVIOUS) -1f else 1f
+            val shaderDurationMs = when (skin.motionStyle) {
+                SkinMotionStyle.ZEN_MIST -> 760
+                SkinMotionStyle.ROTARY_DIAL -> 640
+                SkinMotionStyle.KINETIC_BURST -> 560
+                SkinMotionStyle.RIPPLE_ONLY -> 520
+            }
+            launch {
+                shaderProgress.snapTo(0.004f)
+                shaderProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = shaderDurationMs, easing = FastOutSlowInEasing)
+                )
+                shaderProgress.snapTo(0f)
+            }
             launch {
                 turnRipple.snapTo(0f)
                 turnRipple.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 460, easing = FastOutSlowInEasing)
                 )
             }
             launch {
                 turnScale.snapTo(skin.bouncePeakScale)
                 turnScale.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.45f, stiffness = 460f)
+                    animationSpec = spring(dampingRatio = 0.44f, stiffness = 440f)
                 )
             }
             when (skin.motionStyle) {
@@ -232,48 +261,48 @@ fun ReaderScreen(
                     launch {
                         bgDialAngle.animateTo(
                             targetValue = bgDialAngle.value + dirSign * skin.dialStepDegrees,
-                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 320f)
+                            animationSpec = spring(dampingRatio = 0.52f, stiffness = 290f)
                         )
                     }
                     launch {
-                        bgFlashAlpha.snapTo(0.24f)
-                        bgFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 360))
+                        bgFlashAlpha.snapTo(0.18f)
+                        bgFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 380))
                     }
                 }
 
                 SkinMotionStyle.KINETIC_BURST -> {
                     launch {
-                        bgPopScale.snapTo(1.07f)
+                        bgPopScale.snapTo(1.08f)
                         bgPopScale.animateTo(
                             targetValue = 1f,
-                            animationSpec = spring(dampingRatio = 0.48f, stiffness = 420f)
+                            animationSpec = spring(dampingRatio = 0.45f, stiffness = 400f)
                         )
                     }
                     launch {
-                        bgPopTilt.snapTo(dirSign * 4.5f)
+                        bgPopTilt.snapTo(dirSign * 5.5f)
                         bgPopTilt.animateTo(
                             targetValue = 0f,
-                            animationSpec = spring(dampingRatio = 0.50f, stiffness = 380f)
+                            animationSpec = spring(dampingRatio = 0.46f, stiffness = 360f)
                         )
                     }
                     launch {
-                        bgFlashAlpha.snapTo(0.28f)
-                        bgFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 340))
+                        bgFlashAlpha.snapTo(0.22f)
+                        bgFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 360))
                     }
                 }
 
                 SkinMotionStyle.ZEN_MIST -> {
                     launch {
-                        bgPopScale.snapTo(1.035f)
+                        bgPopScale.snapTo(1.045f)
                         bgPopScale.animateTo(
                             targetValue = 1f,
-                            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 220f)
                         )
                     }
                     launch {
                         mistPhase.animateTo(
-                            targetValue = mistPhase.value + dirSign * 0.25f,
-                            animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+                            targetValue = mistPhase.value + dirSign * 0.32f,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 135f)
                         )
                     }
                 }
@@ -370,18 +399,34 @@ fun ReaderScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged { sizeInt ->
+                surfaceSizePx = Size(sizeInt.width.toFloat(), sizeInt.height.toFloat())
+            }
             .background(Color.Black)
             .onRotaryScrollEvent { event ->
                 if (!settings.rotaryEnabled || hudOverlayLock) return@onRotaryScrollEvent false
-                val effectiveDelta = if (settings.invertDirection) -event.verticalScrollPixels else event.verticalScrollPixels
+                val effectiveDelta = GestureClassifier.effectiveRotaryDelta(
+                    rawVerticalScrollPixels = event.verticalScrollPixels,
+                    inverted = settings.invertDirection
+                )
                 val dir = rotaryAccumulator.onScroll(
                     deltaPx = effectiveDelta,
                     nowMs = event.uptimeMillis
                 )
                 if (dir != null) {
+                    turnOrigin = Offset(surfaceSizePx.width * 0.5f, surfaceSizePx.height * 0.5f)
                     lastDirection = dir
                     lastTurnCounter++
+                    animScope.launch {
+                        liveDrag.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f))
+                    }
                     onTurnPage(dir)
+                } else {
+                    val nudge = tanh((effectiveDelta / 72f).toDouble()).toFloat() * 0.45f
+                    animScope.launch {
+                        liveDrag.snapTo((liveDrag.value + nudge).coerceIn(-0.75f, 0.75f))
+                        liveDrag.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = 320f))
+                    }
                 }
                 true
             }
@@ -389,10 +434,29 @@ fun ReaderScreen(
             .focusable()
     ) {
         if (backgroundAlpha > 0.01f) {
+            val shaderAccent = if (lastDirection == PageDirection.PREVIOUS) {
+                skin.prevFlashColor
+            } else {
+                skin.nextFlashColor
+            }
+            val shaderDirSign = if (lastDirection == PageDirection.PREVIOUS) -1f else 1f
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(backgroundAlpha)
+                    .graphicsLayer {
+                        alpha = backgroundAlpha
+                        renderEffect = shaderPool.buildRenderEffect(
+                            preset = shaderPreset,
+                            widthPx = size.width,
+                            heightPx = size.height,
+                            originX = turnOrigin.x,
+                            originY = turnOrigin.y,
+                            progress = shaderProgress.value,
+                            dirSign = shaderDirSign,
+                            dragNormalized = liveDrag.value,
+                            accentColor = shaderAccent
+                        )
+                    }
             ) {
                 when (settings.readerBackground) {
                     ReaderBackground.ALBUM_ART -> {
@@ -428,14 +492,22 @@ fun ReaderScreen(
                     ReaderBackground.GRAFFITI_STREET,
                     ReaderBackground.RETRO_TERMINAL -> {
                         skin.bgDrawableRes?.let { drawableRes ->
+                            val dragVal = liveDrag.value
                             val bgRotation = when (skin.motionStyle) {
-                                SkinMotionStyle.ROTARY_DIAL -> bgDialAngle.value
-                                SkinMotionStyle.KINETIC_BURST -> bgPopTilt.value
+                                SkinMotionStyle.ROTARY_DIAL -> bgDialAngle.value + dragVal * 11f
+                                SkinMotionStyle.KINETIC_BURST -> bgPopTilt.value + dragVal * 5f
                                 else -> 0f
                             }
                             val bgScale = when (skin.motionStyle) {
-                                SkinMotionStyle.KINETIC_BURST, SkinMotionStyle.ZEN_MIST -> bgPopScale.value
+                                SkinMotionStyle.KINETIC_BURST -> bgPopScale.value + abs(dragVal) * 0.03f
+                                SkinMotionStyle.ZEN_MIST -> bgPopScale.value * 1.04f
+                                SkinMotionStyle.ROTARY_DIAL -> 1f + abs(dragVal) * 0.025f
                                 else -> 1f
+                            }
+                            val bgShiftX = when (skin.motionStyle) {
+                                SkinMotionStyle.KINETIC_BURST -> dragVal * 14f
+                                SkinMotionStyle.ZEN_MIST -> dragVal * 6f
+                                else -> 0f
                             }
                             Image(
                                 painter = painterResource(drawableRes),
@@ -447,8 +519,65 @@ fun ReaderScreen(
                                         rotationZ = bgRotation
                                         scaleX = bgScale
                                         scaleY = bgScale
+                                        translationX = bgShiftX
                                     }
                             )
+                            if (skin.motionStyle == SkinMotionStyle.ZEN_MIST) {
+                                val w = surfaceSizePx.width.coerceAtLeast(1f)
+                                val cloudPainter = painterResource(R.drawable.bg_skin_eink_zen_clouds)
+                                // Foreground warm-ivory sumi-e cloud ribbon (seamless 2-tile horizontal wrap)
+                                val fgOffset = (((mistPhase.value * 135f + dragVal * 32f) % w) + w) % w
+                                Image(
+                                    painter = cloudPainter,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            translationX = fgOffset
+                                            alpha = 0.78f
+                                        }
+                                )
+                                Image(
+                                    painter = cloudPainter,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            translationX = fgOffset - w
+                                            alpha = 0.78f
+                                        }
+                                )
+                                // Deep distant mist layer (slower parallax, mirrored for organic depth)
+                                val bgOffset = (((mistPhase.value * 68f + dragVal * 16f + w * 0.37f) % w) + w) % w
+                                Image(
+                                    painter = cloudPainter,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            translationX = bgOffset
+                                            translationY = -14f
+                                            scaleX = -1f
+                                            alpha = 0.36f
+                                        }
+                                )
+                                Image(
+                                    painter = cloudPainter,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            translationX = bgOffset - w
+                                            translationY = -14f
+                                            scaleX = -1f
+                                            alpha = 0.36f
+                                        }
+                                )
+                            }
                             if (bgFlashAlpha.value > 0.005f) {
                                 val flashTint = if (lastDirection == PageDirection.PREVIOUS) {
                                     skin.prevFlashColor
@@ -462,47 +591,12 @@ fun ReaderScreen(
                                             Brush.radialGradient(
                                                 colors = listOf(
                                                     Color.Transparent,
-                                                    flashTint.copy(alpha = bgFlashAlpha.value * 0.5f),
+                                                    flashTint.copy(alpha = bgFlashAlpha.value * 0.45f),
                                                     flashTint.copy(alpha = bgFlashAlpha.value)
                                                 )
                                             )
                                         )
                                 )
-                            }
-                            if (skin.motionStyle == SkinMotionStyle.ZEN_MIST) {
-                                val phase = mistPhase.value
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val w = size.width
-                                    val h = size.height
-                                    val offset1 = ((phase * 0.55f) % 1f + 1f) % 1f
-                                    val offset2 = ((phase * 0.35f + 0.45f) % 1f + 1f) % 1f
-                                    val c1 = Offset(w * (0.15f + 0.7f * offset1), h * 0.74f)
-                                    val c2 = Offset(w * (0.85f - 0.7f * offset2), h * 0.28f)
-                                    drawCircle(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                Color(0x28ECE6D8),
-                                                Color.Transparent
-                                            ),
-                                            center = c1,
-                                            radius = w * 0.36f
-                                        ),
-                                        radius = w * 0.36f,
-                                        center = c1
-                                    )
-                                    drawCircle(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                Color(0x1FD6C7B2),
-                                                Color.Transparent
-                                            ),
-                                            center = c2,
-                                            radius = w * 0.32f
-                                        ),
-                                        radius = w * 0.32f,
-                                        center = c2
-                                    )
-                                }
                             }
                         }
                     }
@@ -603,6 +697,11 @@ fun ReaderScreen(
                             }
                             if (multiTouchCancelled) {
                                 event.changes.forEach { it.consume() }
+                                if (abs(liveDrag.value) > 0.01f) {
+                                    animScope.launch {
+                                        liveDrag.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f))
+                                    }
+                                }
                                 if (event.changes.none { it.pressed }) {
                                     break
                                 }
@@ -629,6 +728,14 @@ fun ReaderScreen(
                             val holdElapsedMs = (change.uptimeMillis - downTimeMs).coerceAtLeast(0L)
                             if (!swipeFired) {
                                 if (GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs)) {
+                                    // Live rubber-band interactive follow under the finger while dragging horizontally
+                                    if (!curHudLock && (curSwipes || (curTaps && curSettings.tapZoneLayout == TapZoneLayout.ALL_NEXT)) &&
+                                        abs(dx) > abs(dy) * 1.15f && abs(dx) > 6f
+                                    ) {
+                                        val followSign = if (curSettings.invertDirection) -1f else 1f
+                                        val norm = tanh(((dx * followSign) / (swipeThresholdPx * 1.45f)).toDouble()).toFloat()
+                                        animScope.launch { liveDrag.snapTo(norm) }
+                                    }
                                     if (curSettings.autoHideHud && !curHudVisible && GestureClassifier.isRevealHudSwipe(
                                             dx = dx,
                                             dy = dy,
@@ -639,11 +746,13 @@ fun ReaderScreen(
                                     ) {
                                         swipeFired = true
                                         change.consume()
+                                        animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 420f)) }
                                         hudVisible = true
                                         hudActivityTick++
                                     } else if (curHudLock && GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx)) {
                                         swipeFired = true
                                         change.consume()
+                                        animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 420f)) }
                                         if (curConn is ConnectionState.Connected) {
                                             hudVisible = false
                                         }
@@ -666,17 +775,28 @@ fun ReaderScreen(
                                         if (swipeDir != null) {
                                             swipeFired = true
                                             change.consume()
+                                            turnOrigin = Offset(
+                                                (startPos.x + change.position.x) * 0.5f,
+                                                (startPos.y + change.position.y) * 0.5f
+                                            )
+                                            animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.52f, stiffness = 420f)) }
                                             lastDirection = swipeDir
                                             lastTurnCounter++
                                             latestOnTurnPage(swipeDir)
                                         }
                                     }
+                                } else if (abs(liveDrag.value) > 0.01f) {
+                                    // Resting finger entered hold window -> settle live drag smoothly to 0
+                                    animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 360f)) }
                                 }
                             } else {
                                 change.consume()
                             }
 
                             if (!change.pressed) {
+                                if (abs(liveDrag.value) > 0.005f) {
+                                    animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f)) }
+                                }
                                 val isGenuineRelease = event.type == PointerEventType.Release && change.changedToUp()
                                 val holdDurationMs = (change.uptimeMillis - downTimeMs).coerceAtLeast(0L)
                                 val isTap = GestureClassifier.isTapRelease(
@@ -698,6 +818,7 @@ fun ReaderScreen(
                                             heightPx = size.height.toFloat(),
                                             layout = curSettings.tapZoneLayout
                                         )
+                                        turnOrigin = startPos
                                         lastDirection = tapDir
                                         lastTurnCounter++
                                         latestOnTurnPage(tapDir)
@@ -760,13 +881,15 @@ fun ReaderScreen(
                             }
                         }
                     }
-                    if (rippleProgress in 0.01f..0.99f) {
+                    val useShaderEffects = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shaderPreset != SkinShaderPreset.NONE
+                    if (!useShaderEffects && rippleProgress in 0.01f..0.99f) {
                         val minRadius = size.minDimension * 0.16f
                         val maxRadius = size.minDimension * 0.48f
                         val radius = minRadius + (maxRadius - minRadius) * rippleProgress
                         drawCircle(
                             color = rippleColor.copy(alpha = 0.70f * (1f - rippleProgress)),
                             radius = radius,
+                            center = turnOrigin,
                             style = androidx.compose.ui.graphics.drawscope.Stroke(
                                 width = 4.5f * (1f - rippleProgress) + 1.5f
                             )
@@ -804,7 +927,11 @@ fun ReaderScreen(
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .scale(turnScale.value),
+                            .graphicsLayer {
+                                translationX = liveDrag.value * 14f
+                                scaleX = turnScale.value
+                                scaleY = turnScale.value
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(

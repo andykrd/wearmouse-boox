@@ -72,6 +72,12 @@ class GestureClassifierTest {
         assertNull(acc.onScroll(30f, nowMs = 1600L))
         assertNull(acc.onScroll(-30f, nowMs = 1620L))
         assertEquals(PageDirection.PREVIOUS, acc.onScroll(-20f, nowMs = 1640L))
+
+        // Clockwise Watch 7 raw bezel delta (negative verticalScrollPixels) maps to NEXT by default
+        assertEquals(50f, GestureClassifier.effectiveRotaryDelta(-50f, inverted = false), 0.001f)
+        assertEquals(-50f, GestureClassifier.effectiveRotaryDelta(50f, inverted = false), 0.001f)
+        assertEquals(-50f, GestureClassifier.effectiveRotaryDelta(-50f, inverted = true), 0.001f)
+        assertEquals(50f, GestureClassifier.effectiveRotaryDelta(50f, inverted = true), 0.001f)
     }
 
     @Test

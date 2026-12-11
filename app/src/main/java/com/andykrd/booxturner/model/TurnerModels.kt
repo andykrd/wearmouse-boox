@@ -274,6 +274,18 @@ object GestureClassifier {
             else PageDirection.NEXT
         }
     }
+
+    /**
+     * Converts raw Wear OS [verticalScrollPixels] from the rotary bezel into signed turn delta
+     * for [RotaryStepAccumulator]:
+     * - Default (inverted = false): clockwise bezel -> positive delta (NEXT),
+     *   counter-clockwise -> negative delta (PREVIOUS).
+     * - Inverted (inverted = true): flips bezel direction.
+     */
+    fun effectiveRotaryDelta(
+        rawVerticalScrollPixels: Float,
+        inverted: Boolean = false
+    ): Float = if (inverted) rawVerticalScrollPixels else -rawVerticalScrollPixels
 }
 
 class RotaryStepAccumulator(
