@@ -1,5 +1,14 @@
 # Boox Turner — Backlog & Release Queue
 
+## Shipped in `v0.9.17-beta`
+1. **Default swipe direction: Right (`→`) = NEXT, Left (`←`) = PREV** (`TurnerModels.kt`, `ReaderScreen.kt`, `MainActivity.kt`, `GestureClassifierTest.kt`): `Invert direction` now cleanly flips horizontal swipes + rotary direction + `SWIPE ← PREV` / `SWIPE → PREV` hint without breaking `All Next` taps.
+2. **Fix `DeviceProfile` overwrite on reconnect** (`MainActivity.kt`): persists profile edits to `lastDeviceAddress` even while disconnected/reconnecting so `Go7` reconnect never reverts settings.
+3. **Remove green status dot in Zen mode** (`ReaderScreen.kt`): hidden HUD now shows only the subtle bottom grab handle (HUD automatically stays open on disconnect).
+4. **Per-skin interactive GPU animations (0 KB bloat)** (`ReaderScreen.kt`):
+   - `Cyber Neon` & `Retro Terminal`: bezel tachometer/radar scale rotates `±15°`/`±12°` per turn + sweeping neon/phosphor bezel arc + glow flash.
+   - `Graffiti Street`: kinetic rim scale pop (`1.07×`), subtle `±4.5°` tilt snap, and neon orange/pink energy burst.
+   - `E-Ink Zen`: soft drifting ink mist clouds + gentle paper breath + ink ripple.
+
 ## Shipped in `v0.9.16-beta`
 1. **`Stealth black` = OFF by default** (`TurnerModels.kt`, `TurnerPreferences.kt`): keeps it as an optional toggle for pitch-dark bedrooms without dimming indicators under a reading lamp.
 2. **Custom OLED Watch Skins & 60fps Page-Turn Animations** (`ReaderScreen.kt`, `SettingsScreen.kt`, `drawable-nodpi/bg_skin_*.webp`):

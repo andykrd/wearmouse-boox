@@ -249,6 +249,12 @@ class MainActivity : ComponentActivity() {
             val conn = hidState.connectionState
             if (conn is ConnectionState.Connected) {
                 saveCurrentProfileForDevice(conn.address, conn.name, updated)
+            } else if (!updated.lastDeviceAddress.isNullOrBlank()) {
+                saveCurrentProfileForDevice(
+                    address = updated.lastDeviceAddress,
+                    name = updated.lastDeviceName ?: updated.lastDeviceAddress,
+                    settings = updated
+                )
             }
             BooxTileService.requestUpdate(this)
         }
@@ -259,7 +265,7 @@ class MainActivity : ComponentActivity() {
             val action = resolvePageAction(
                 direction = direction,
                 preset = settings.keyPreset,
-                inverted = settings.invertDirection
+                inverted = false
             )
             val sent = hidManager.sendAction(action)
             if (settings.hapticEnabled) {

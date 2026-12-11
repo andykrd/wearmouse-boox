@@ -17,10 +17,15 @@ class GestureClassifierTest {
 
     @Test
     fun classifiesHorizontalAndVerticalSwipes() {
-        assertEquals(PageDirection.NEXT, GestureClassifier.classifySwipe(-80f, 10f, 60f))
-        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifySwipe(80f, -15f, 60f))
+        // Default (inverted = false): swipe RIGHT (dx > 0) -> NEXT, swipe LEFT (dx < 0) -> PREVIOUS
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifySwipe(80f, -15f, 60f))
+        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifySwipe(-80f, 10f, 60f))
         assertEquals(PageDirection.NEXT, GestureClassifier.classifySwipe(10f, -90f, 60f))
         assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifySwipe(-5f, 90f, 60f))
+
+        // Inverted = true swaps horizontal direction
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifySwipe(-80f, 10f, 60f, inverted = true))
+        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifySwipe(80f, -15f, 60f, inverted = true))
     }
 
     @Test
@@ -71,8 +76,12 @@ class GestureClassifierTest {
 
     @Test
     fun zenModeSeparatesHorizontalPageTurnsFromBottomEdgeHudSwipes() {
-        assertEquals(PageDirection.NEXT, GestureClassifier.classifyHorizontalSwipe(-80f, 15f, 60f))
-        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifyHorizontalSwipe(80f, -15f, 60f))
+        // Default: RIGHT -> NEXT, LEFT -> PREVIOUS
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifyHorizontalSwipe(80f, -15f, 60f))
+        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifyHorizontalSwipe(-80f, 15f, 60f))
+        // Inverted: LEFT -> NEXT, RIGHT -> PREVIOUS
+        assertEquals(PageDirection.NEXT, GestureClassifier.classifyHorizontalSwipe(-80f, 15f, 60f, inverted = true))
+        assertEquals(PageDirection.PREVIOUS, GestureClassifier.classifyHorizontalSwipe(80f, -15f, 60f, inverted = true))
         assertNull(GestureClassifier.classifyHorizontalSwipe(10f, -90f, 60f))
 
         // Reveal HUD only on upward swipe starting in the bottom 40% (y >= 60% of 480 = 288)

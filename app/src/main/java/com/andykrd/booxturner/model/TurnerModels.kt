@@ -143,29 +143,53 @@ fun resolvePageAction(
 object GestureClassifier {
     /**
      * Classifies a drag gesture delta into a page turn direction, or null if below threshold.
-     * Natural e-reader convention:
-     * - Swipe LEFT (dx < 0) or UP (dy < 0) -> NEXT page
-     * - Swipe RIGHT (dx > 0) or DOWN (dy > 0) -> PREVIOUS page
+     * Default convention (inverted = false):
+     * - Swipe RIGHT (dx > 0) or UP (dy < 0) -> NEXT page
+     * - Swipe LEFT (dx < 0) or DOWN (dy > 0) -> PREVIOUS page
+     * When [inverted] is true, horizontal directions swap (LEFT -> NEXT, RIGHT -> PREVIOUS).
      */
-    fun classifySwipe(dx: Float, dy: Float, thresholdPx: Float): PageDirection? {
+    fun classifySwipe(
+        dx: Float,
+        dy: Float,
+        thresholdPx: Float,
+        inverted: Boolean = false
+    ): PageDirection? {
         val absX = abs(dx)
         val absY = abs(dy)
         if (absX < thresholdPx && absY < thresholdPx) {
             return null
         }
         return if (absX >= absY) {
-            if (dx < 0f) PageDirection.NEXT else PageDirection.PREVIOUS
+            val rightIsNext = !inverted
+            if (dx > 0f) {
+                if (rightIsNext) PageDirection.NEXT else PageDirection.PREVIOUS
+            } else {
+                if (rightIsNext) PageDirection.PREVIOUS else PageDirection.NEXT
+            }
         } else {
             if (dy < 0f) PageDirection.NEXT else PageDirection.PREVIOUS
         }
     }
 
-    /** Horizontal-only page turn classifier used when vertical swipes control Zen HUD visibility. */
-    fun classifyHorizontalSwipe(dx: Float, dy: Float, thresholdPx: Float): PageDirection? {
+    /**
+     * Horizontal-only page turn classifier used when vertical swipes control Zen HUD visibility.
+     * Default (inverted = false): RIGHT (dx > 0) -> NEXT, LEFT (dx < 0) -> PREVIOUS.
+     */
+    fun classifyHorizontalSwipe(
+        dx: Float,
+        dy: Float,
+        thresholdPx: Float,
+        inverted: Boolean = false
+    ): PageDirection? {
         val absX = abs(dx)
         val absY = abs(dy)
         if (absX < thresholdPx || absX < absY) return null
-        return if (dx < 0f) PageDirection.NEXT else PageDirection.PREVIOUS
+        val rightIsNext = !inverted
+        return if (dx > 0f) {
+            if (rightIsNext) PageDirection.NEXT else PageDirection.PREVIOUS
+        } else {
+            if (rightIsNext) PageDirection.PREVIOUS else PageDirection.NEXT
+        }
     }
 
     /** Upward vertical swipe from the bottom handle zone reveals the auto-hidden Zen HUD controls. */
