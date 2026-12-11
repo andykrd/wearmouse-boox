@@ -1,5 +1,7 @@
 # Boox Turner — Backlog & Release Queue
 
+> **Project Docs:** [AGENTS.md](AGENTS.md) (rules & build) · [THEMES_CATALOG.md](docs/THEMES_CATALOG.md) (5 kinetic categories & theme studio) · [WATCHFACE_SDK.md](docs/WATCHFACE_SDK.md) (Canvas/AGSL spec for Fable 5.2) · [RESEARCH_AND_LEARNING.md](docs/RESEARCH_AND_LEARNING.md) (shaders, graphics & motion study track)
+
 ## Shipped in `v0.9.29-beta` (Rock-Solid Resting-Finger Glide & Zero Fingertip Micro-Jitter)
 - [x] **Eliminated fingertip settle micro-jitter (`ReaderScreen.kt`)** — raised live-drag engagement deadzone from `6 px` to `20 px` with smooth zero-jump subtraction and removed the hair-trigger `liveDrag` cancel check from the 3-second resting-finger glide, so placing a finger down triggers the smooth 3s glide 100% reliably with zero back-and-forth micro-oscillation.
 
