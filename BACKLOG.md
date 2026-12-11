@@ -1,5 +1,8 @@
 # Boox Turner — Backlog & Release Queue
 
+## Shipped in `v0.9.28-beta` (Living HUD Reveal Glide)
+- [x] **2.6-second Living HUD Reveal Glide (`ReaderScreen.kt`)** — whenever the HUD opens (swipe up from Zen mode, app launch, or applying a theme), the dial/fissures/clouds smoothly wake up (`0.4s` ease-in → `1.25s` cruise → `0.95s` velvety rest back to `0 fps / 0% GPU`) and immediately yield to touch, swipe, or bezel input.
+
 ## Shipped in `v0.9.27-beta` (3-Second Living Touch-Down Glide)
 - [x] **3-second Living Touch-Down Glide (`ReaderScreen.kt`)** — when a finger settles on the watch glass to read, the dial/gears/fissures/clouds gently wake up (`140ms` grace → `0.45s` ease-in → `1.45s` calm cruise → `1.1s` velvety deceleration to `0 fps / 0% GPU`) while remaining completely zero-overhead during long holds; immediately yields to swipes, lifts, or bezel input.
 

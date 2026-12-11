@@ -431,6 +431,47 @@ fun ReaderScreen(
         }
     }
 
+    // Living HUD Reveal Glide (2.6s): whenever the HUD opens (swipe up from Zen, launch,
+    // or returning from Theme Picker), the watch face gently comes alive for ~2.6s and
+    // coasts back to 0 fps / 0% GPU. Immediately yields to touch, swipe, or bezel input.
+    LaunchedEffect(hudVisible, overlayMode) {
+        if (!hudVisible || overlayMode != ReaderOverlayMode.NORMAL) return@LaunchedEffect
+        delay(60L)
+        val totalSec = 2.6f
+        val dirSign = if (latestInvertDirection) -1f else 1f
+        var startNanos = 0L
+        var lastNanos = 0L
+        while (hudVisible && overlayMode == ReaderOverlayMode.NORMAL && !bezelEngaged && !restingFingerPressed) {
+            val frameNanos = withFrameNanos { it }
+            if (startNanos == 0L) {
+                startNanos = frameNanos
+                lastNanos = frameNanos
+                continue
+            }
+            if (abs(liveDrag.value) > 0.02f) break
+            val elapsedSec = (frameNanos - startNanos) / 1_000_000_000f
+            if (elapsedSec >= totalSec) break
+            val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            lastNanos = frameNanos
+            val env = when {
+                elapsedSec < 0.40f -> sin((elapsedSec / 0.40f) * (PI / 2.0)).toFloat()
+                elapsedSec <= 1.65f -> 1f
+                else -> cos(((elapsedSec - 1.65f) / 0.95f) * (PI / 2.0)).toFloat().coerceAtLeast(0f)
+            }
+            when (latestMotionStyle) {
+                SkinMotionStyle.ROTARY_DIAL -> {
+                    bgDialAngle.snapTo(bgDialAngle.value + dirSign * 12f * env * dt)
+                }
+
+                SkinMotionStyle.ZEN_MIST -> {
+                    mistPhase.snapTo(mistPhase.value + dirSign * 0.13f * env * dt)
+                }
+
+                else -> break
+            }
+        }
+    }
+
     LaunchedEffect(bezelActivityTick, rimTouchActive) {
         if (rimTouchActive) {
             bezelEngaged = true
