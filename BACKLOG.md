@@ -1,5 +1,11 @@
 # Boox Turner — Backlog & Release Queue
 
+## Shipped in `v0.9.19-beta` (Continuous Gesture Handoff & High-Contrast OLED Shaders)
+- [x] **System `animator_duration_scale = 0.0` immunity** — custom `MotionDurationScale(1f)` on animation coroutines guarantees smooth 60fps shaders & springs even when Samsung Watch Sleep/Bedtime/Remove-Animations resets system animation scale to `0.0`.
+- [x] **Zero-snap continuous swipe handoff** — background/dial/clouds follow the finger continuously even after the 38dp turn threshold fires, then bake seamlessly (`0.00px` jump) and coast softly on finger release.
+- [x] **Clean rotary bezel physics** — removed opposing snap-back twitch; dial/clouds advance continuously in exact bezel rotation direction.
+- [x] **High-contrast OLED AGSL shaders (`SkinShaders.kt`)** — Cyber Neon vivid orbital comet & tick ignition; Retro Terminal full-screen glowing CRT radar wedge + 250ms sync pulse; Graffiti Street rock-solid artwork (removed crooked tilt/jump) with vivid neon backlight shockwave & perimeter paint ignition; E-Ink Zen silkier water-ink ripple.
+
 ## Shipped in `v0.9.18-beta` (Option A — Apple Watch-grade Motion & Shaders)
 - [x] **Rotary bezel default direction fixed** — clockwise = `NEXT`, counter-clockwise = `PREVIOUS` when `Invert direction = OFF` (tested via `GestureClassifier.effectiveRotaryDelta`).
 - [x] **Hardware-accelerated AGSL `RuntimeShader` engine (`SkinShaders.kt`, API 33+)** — 4 bespoke 60fps shaders (`Cyber Neon` orbital comet + liquid-glass shockwave, `Retro Terminal` CRT sync glitch + phosphor radar sweep, `E-Ink Zen` sumi-e water ripple from touch origin, `Graffiti Street` kinetic chromatic shockwave) + liquid-glass ripple on gradients/Album Art; strictly 0% GPU/battery cost when idle (`renderEffect = null`).

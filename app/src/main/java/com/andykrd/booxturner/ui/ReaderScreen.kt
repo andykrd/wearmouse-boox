@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -88,6 +89,10 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.tanh
+
+private val NormalMotionScale = object : MotionDurationScale {
+    override val scaleFactor: Float = 1f
+}
 
 private enum class SkinMotionStyle {
     RIPPLE_ONLY,
@@ -200,10 +205,12 @@ fun ReaderScreen(
 
     var surfaceSizePx by remember { mutableStateOf(Size(480f, 480f)) }
     var turnOrigin by remember { mutableStateOf(Offset(240f, 240f)) }
+    var lastTurnWasSwipe by remember { mutableStateOf(false) }
 
     LaunchedEffect(externalTurnEvent) {
         if (externalTurnEvent != null) {
             turnOrigin = Offset(surfaceSizePx.width * 0.5f, surfaceSizePx.height * 0.5f)
+            lastTurnWasSwipe = false
             lastDirection = externalTurnEvent.second
             lastTurnCounter++
         }
@@ -212,7 +219,7 @@ fun ReaderScreen(
     val skin = remember(settings.readerBackground) { resolveSkinStyle(settings.readerBackground) }
     val shaderPreset = remember(settings.readerBackground) { resolveShaderPreset(settings.readerBackground) }
     val shaderPool = remember { SkinShaderPool() }
-    val animScope = rememberCoroutineScope()
+    val animScope = rememberCoroutineScope { NormalMotionScale }
 
     val shaderProgress = remember { Animatable(0f) }
     val liveDrag = remember { Animatable(0f) }
@@ -220,7 +227,6 @@ fun ReaderScreen(
     val turnScale = remember { Animatable(1f) }
     val bgDialAngle = remember { Animatable(0f) }
     val bgPopScale = remember { Animatable(1f) }
-    val bgPopTilt = remember { Animatable(0f) }
     val bgFlashAlpha = remember { Animatable(0f) }
     val mistPhase = remember { Animatable(0f) }
 
@@ -228,13 +234,15 @@ fun ReaderScreen(
         if (lastTurnCounter > 0L) {
             flashActive = true
             val dirSign = if (lastDirection == PageDirection.PREVIOUS) -1f else 1f
-            val shaderDurationMs = when (skin.motionStyle) {
-                SkinMotionStyle.ZEN_MIST -> 760
-                SkinMotionStyle.ROTARY_DIAL -> 640
-                SkinMotionStyle.KINETIC_BURST -> 560
-                SkinMotionStyle.RIPPLE_ONLY -> 520
+            val wasSwipe = lastTurnWasSwipe
+            val shaderDurationMs = when (settings.readerBackground) {
+                ReaderBackground.EINK_ZEN -> 860
+                ReaderBackground.RETRO_TERMINAL -> 840
+                ReaderBackground.CYBER_NEON -> 760
+                ReaderBackground.GRAFFITI_STREET -> 720
+                else -> 620
             }
-            launch {
+            launch(NormalMotionScale) {
                 shaderProgress.snapTo(0.004f)
                 shaderProgress.animateTo(
                     targetValue = 1f,
@@ -242,68 +250,68 @@ fun ReaderScreen(
                 )
                 shaderProgress.snapTo(0f)
             }
-            launch {
+            launch(NormalMotionScale) {
                 turnRipple.snapTo(0f)
                 turnRipple.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 460, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
                 )
             }
-            launch {
-                turnScale.snapTo(skin.bouncePeakScale)
+            launch(NormalMotionScale) {
+                // Smooth acceleration out and spring settle — never a jarring teleport snapTo
+                turnScale.animateTo(
+                    targetValue = 1.10f,
+                    animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing)
+                )
                 turnScale.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.44f, stiffness = 440f)
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 320f)
                 )
             }
             when (skin.motionStyle) {
                 SkinMotionStyle.ROTARY_DIAL -> {
-                    launch {
-                        bgDialAngle.animateTo(
-                            targetValue = bgDialAngle.value + dirSign * skin.dialStepDegrees,
-                            animationSpec = spring(dampingRatio = 0.52f, stiffness = 290f)
-                        )
-                    }
-                    launch {
-                        bgFlashAlpha.snapTo(0.18f)
-                        bgFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 380))
+                    if (!wasSwipe) {
+                        launch(NormalMotionScale) {
+                            bgDialAngle.animateTo(
+                                targetValue = bgDialAngle.value + dirSign * skin.dialStepDegrees,
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 190f)
+                            )
+                        }
                     }
                 }
 
                 SkinMotionStyle.KINETIC_BURST -> {
-                    launch {
-                        bgPopScale.snapTo(1.08f)
+                    // Rock-solid graffiti artwork: gentle smooth breath only (zero crooked tilt/jump)
+                    launch(NormalMotionScale) {
+                        bgPopScale.animateTo(
+                            targetValue = 1.018f,
+                            animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                        )
                         bgPopScale.animateTo(
                             targetValue = 1f,
-                            animationSpec = spring(dampingRatio = 0.45f, stiffness = 400f)
+                            animationSpec = spring(dampingRatio = 0.80f, stiffness = 200f)
                         )
-                    }
-                    launch {
-                        bgPopTilt.snapTo(dirSign * 5.5f)
-                        bgPopTilt.animateTo(
-                            targetValue = 0f,
-                            animationSpec = spring(dampingRatio = 0.46f, stiffness = 360f)
-                        )
-                    }
-                    launch {
-                        bgFlashAlpha.snapTo(0.22f)
-                        bgFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 360))
                     }
                 }
 
                 SkinMotionStyle.ZEN_MIST -> {
-                    launch {
-                        bgPopScale.snapTo(1.045f)
+                    launch(NormalMotionScale) {
+                        bgPopScale.animateTo(
+                            targetValue = 1.018f,
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                        )
                         bgPopScale.animateTo(
                             targetValue = 1f,
-                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 220f)
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 170f)
                         )
                     }
-                    launch {
-                        mistPhase.animateTo(
-                            targetValue = mistPhase.value + dirSign * 0.32f,
-                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 135f)
-                        )
+                    if (!wasSwipe) {
+                        launch(NormalMotionScale) {
+                            mistPhase.animateTo(
+                                targetValue = mistPhase.value + dirSign * 0.30f,
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 115f)
+                            )
+                        }
                     }
                 }
 
@@ -415,17 +423,22 @@ fun ReaderScreen(
                 )
                 if (dir != null) {
                     turnOrigin = Offset(surfaceSizePx.width * 0.5f, surfaceSizePx.height * 0.5f)
+                    lastTurnWasSwipe = false
                     lastDirection = dir
                     lastTurnCounter++
-                    animScope.launch {
-                        liveDrag.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f))
-                    }
                     onTurnPage(dir)
                 } else {
-                    val nudge = tanh((effectiveDelta / 72f).toDouble()).toFloat() * 0.45f
-                    animScope.launch {
-                        liveDrag.snapTo((liveDrag.value + nudge).coerceIn(-0.75f, 0.75f))
-                        liveDrag.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = 320f))
+                    // Direct continuous micro-rotation in exact bezel direction (zero opposing snap-back)
+                    when (skin.motionStyle) {
+                        SkinMotionStyle.ROTARY_DIAL -> animScope.launch {
+                            bgDialAngle.snapTo(bgDialAngle.value + effectiveDelta * 0.14f)
+                        }
+
+                        SkinMotionStyle.ZEN_MIST -> animScope.launch {
+                            mistPhase.snapTo(mistPhase.value + effectiveDelta * 0.0028f)
+                        }
+
+                        else -> Unit
                     }
                 }
                 true
@@ -494,18 +507,16 @@ fun ReaderScreen(
                         skin.bgDrawableRes?.let { drawableRes ->
                             val dragVal = liveDrag.value
                             val bgRotation = when (skin.motionStyle) {
-                                SkinMotionStyle.ROTARY_DIAL -> bgDialAngle.value + dragVal * 11f
-                                SkinMotionStyle.KINETIC_BURST -> bgPopTilt.value + dragVal * 5f
+                                SkinMotionStyle.ROTARY_DIAL -> bgDialAngle.value + dragVal * 18f
                                 else -> 0f
                             }
                             val bgScale = when (skin.motionStyle) {
-                                SkinMotionStyle.KINETIC_BURST -> bgPopScale.value + abs(dragVal) * 0.03f
-                                SkinMotionStyle.ZEN_MIST -> bgPopScale.value * 1.04f
-                                SkinMotionStyle.ROTARY_DIAL -> 1f + abs(dragVal) * 0.025f
+                                SkinMotionStyle.KINETIC_BURST -> bgPopScale.value
+                                SkinMotionStyle.ZEN_MIST -> bgPopScale.value * 1.035f
+                                SkinMotionStyle.ROTARY_DIAL -> 1f
                                 else -> 1f
                             }
                             val bgShiftX = when (skin.motionStyle) {
-                                SkinMotionStyle.KINETIC_BURST -> dragVal * 14f
                                 SkinMotionStyle.ZEN_MIST -> dragVal * 6f
                                 else -> 0f
                             }
@@ -526,7 +537,7 @@ fun ReaderScreen(
                                 val w = surfaceSizePx.width.coerceAtLeast(1f)
                                 val cloudPainter = painterResource(R.drawable.bg_skin_eink_zen_clouds)
                                 // Foreground warm-ivory sumi-e cloud ribbon (seamless 2-tile horizontal wrap)
-                                val fgOffset = (((mistPhase.value * 135f + dragVal * 32f) % w) + w) % w
+                                val fgOffset = (((mistPhase.value * 135f + dragVal * 42f) % w) + w) % w
                                 Image(
                                     painter = cloudPainter,
                                     contentDescription = null,
@@ -550,7 +561,7 @@ fun ReaderScreen(
                                         }
                                 )
                                 // Deep distant mist layer (slower parallax, mirrored for organic depth)
-                                val bgOffset = (((mistPhase.value * 68f + dragVal * 16f + w * 0.37f) % w) + w) % w
+                                val bgOffset = (((mistPhase.value * 68f + dragVal * 21f + w * 0.37f) % w) + w) % w
                                 Image(
                                     painter = cloudPainter,
                                     contentDescription = null,
@@ -668,6 +679,7 @@ fun ReaderScreen(
             }
         }
         val latestSettings by rememberUpdatedState(settings)
+        val latestSkin by rememberUpdatedState(skin)
         val latestHudVisible by rememberUpdatedState(hudVisible)
         val latestHudOverlayLock by rememberUpdatedState(hudOverlayLock)
         val latestConnectionState by rememberUpdatedState(connectionState)
@@ -688,6 +700,7 @@ fun ReaderScreen(
                         val downTimeMs = down.uptimeMillis
                         var maxDragDist = 0f
                         var swipeFired = false
+                        var pageSwipeDirection: PageDirection? = null
                         var multiTouchCancelled = false
 
                         while (true) {
@@ -699,7 +712,7 @@ fun ReaderScreen(
                                 event.changes.forEach { it.consume() }
                                 if (abs(liveDrag.value) > 0.01f) {
                                     animScope.launch {
-                                        liveDrag.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f))
+                                        liveDrag.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 240f))
                                     }
                                 }
                                 if (event.changes.none { it.pressed }) {
@@ -719,6 +732,7 @@ fun ReaderScreen(
                             }
 
                             val curSettings = latestSettings
+                            val curSkin = latestSkin
                             val curHudVisible = latestHudVisible
                             val curHudLock = latestHudOverlayLock
                             val curConn = latestConnectionState
@@ -726,16 +740,25 @@ fun ReaderScreen(
                             val curTaps = latestTapsEnabled
 
                             val holdElapsedMs = (change.uptimeMillis - downTimeMs).coerceAtLeast(0L)
+
+                            // Continuous interactive follow: NEVER snap back while the finger is still
+                            // moving on the glass (even after the page-turn threshold has fired!).
+                            val allowHorizontalFollow = !curHudLock &&
+                                (curSwipes || (curTaps && curSettings.tapZoneLayout == TapZoneLayout.ALL_NEXT)) &&
+                                (pageSwipeDirection != null ||
+                                    (!swipeFired && GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs) &&
+                                        abs(dx) > abs(dy) * 1.15f && abs(dx) > 6f))
+                            if (allowHorizontalFollow) {
+                                val followSign = if (curSettings.invertDirection) -1f else 1f
+                                val norm = tanh(((dx * followSign) / (swipeThresholdPx * 2.2f)).toDouble()).toFloat()
+                                animScope.launch { liveDrag.snapTo(norm) }
+                            } else if (!swipeFired && !GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs) && abs(liveDrag.value) > 0.01f) {
+                                // Resting finger entered hold window -> settle live drag gently to 0
+                                animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 220f)) }
+                            }
+
                             if (!swipeFired) {
                                 if (GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs)) {
-                                    // Live rubber-band interactive follow under the finger while dragging horizontally
-                                    if (!curHudLock && (curSwipes || (curTaps && curSettings.tapZoneLayout == TapZoneLayout.ALL_NEXT)) &&
-                                        abs(dx) > abs(dy) * 1.15f && abs(dx) > 6f
-                                    ) {
-                                        val followSign = if (curSettings.invertDirection) -1f else 1f
-                                        val norm = tanh(((dx * followSign) / (swipeThresholdPx * 1.45f)).toDouble()).toFloat()
-                                        animScope.launch { liveDrag.snapTo(norm) }
-                                    }
                                     if (curSettings.autoHideHud && !curHudVisible && GestureClassifier.isRevealHudSwipe(
                                             dx = dx,
                                             dy = dy,
@@ -746,13 +769,13 @@ fun ReaderScreen(
                                     ) {
                                         swipeFired = true
                                         change.consume()
-                                        animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 420f)) }
+                                        animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 240f)) }
                                         hudVisible = true
                                         hudActivityTick++
                                     } else if (curHudLock && GestureClassifier.isHideHudSwipe(dx, dy, swipeThresholdPx)) {
                                         swipeFired = true
                                         change.consume()
-                                        animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 420f)) }
+                                        animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 240f)) }
                                         if (curConn is ConnectionState.Connected) {
                                             hudVisible = false
                                         }
@@ -774,28 +797,64 @@ fun ReaderScreen(
                                         }
                                         if (swipeDir != null) {
                                             swipeFired = true
+                                            pageSwipeDirection = swipeDir
                                             change.consume()
                                             turnOrigin = Offset(
                                                 (startPos.x + change.position.x) * 0.5f,
                                                 (startPos.y + change.position.y) * 0.5f
                                             )
-                                            animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.52f, stiffness = 420f)) }
+                                            lastTurnWasSwipe = true
                                             lastDirection = swipeDir
                                             lastTurnCounter++
                                             latestOnTurnPage(swipeDir)
                                         }
                                     }
-                                } else if (abs(liveDrag.value) > 0.01f) {
-                                    // Resting finger entered hold window -> settle live drag smoothly to 0
-                                    animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 360f)) }
                                 }
                             } else {
                                 change.consume()
                             }
 
                             if (!change.pressed) {
-                                if (abs(liveDrag.value) > 0.005f) {
-                                    animScope.launch { liveDrag.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f)) }
+                                val firedDir = pageSwipeDirection
+                                if (firedDir != null) {
+                                    // Seamless 0px-jump handoff on finger release: bake drag into dial/clouds
+                                    // and softly coast forward with inertia!
+                                    val dirSign = if (firedDir == PageDirection.PREVIOUS) -1f else 1f
+                                    animScope.launch {
+                                        val curDrag = liveDrag.value
+                                        when (curSkin.motionStyle) {
+                                            SkinMotionStyle.ROTARY_DIAL -> {
+                                                val baked = bgDialAngle.value + curDrag * 18f
+                                                bgDialAngle.snapTo(baked)
+                                                liveDrag.snapTo(0f)
+                                                bgDialAngle.animateTo(
+                                                    targetValue = baked + dirSign * 9f,
+                                                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 160f)
+                                                )
+                                            }
+
+                                            SkinMotionStyle.ZEN_MIST -> {
+                                                val baked = mistPhase.value + curDrag * (42f / 135f)
+                                                mistPhase.snapTo(baked)
+                                                liveDrag.snapTo(0f)
+                                                mistPhase.animateTo(
+                                                    targetValue = baked + dirSign * 0.22f,
+                                                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 105f)
+                                                )
+                                            }
+
+                                            else -> {
+                                                liveDrag.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else if (abs(liveDrag.value) > 0.005f) {
+                                    animScope.launch {
+                                        liveDrag.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 240f))
+                                    }
                                 }
                                 val isGenuineRelease = event.type == PointerEventType.Release && change.changedToUp()
                                 val holdDurationMs = (change.uptimeMillis - downTimeMs).coerceAtLeast(0L)
@@ -819,6 +878,7 @@ fun ReaderScreen(
                                             layout = curSettings.tapZoneLayout
                                         )
                                         turnOrigin = startPos
+                                        lastTurnWasSwipe = false
                                         lastDirection = tapDir
                                         lastTurnCounter++
                                         latestOnTurnPage(tapDir)
@@ -928,7 +988,7 @@ fun ReaderScreen(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .graphicsLayer {
-                                translationX = liveDrag.value * 14f
+                                translationX = liveDrag.value * 8f
                                 scaleX = turnScale.value
                                 scaleY = turnScale.value
                             },
