@@ -130,4 +130,16 @@ class GestureClassifierTest {
         assertFalse(GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs = 651L))
         assertFalse(GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs = 8_000L))
     }
+
+    @Test
+    fun stealthBlackoutDefaultsOffAndCustomSkinsCycleCleanly() {
+        assertFalse(TurnerSettings().stealthBlackout)
+
+        assertEquals(ReaderBackground.EINK_ZEN, ReaderBackground.AMOLED_BLACK.next())
+        assertEquals(ReaderBackground.CYBER_NEON, ReaderBackground.EINK_ZEN.next())
+        assertEquals(ReaderBackground.GRAFFITI_STREET, ReaderBackground.CYBER_NEON.next())
+        assertEquals(ReaderBackground.RETRO_TERMINAL, ReaderBackground.GRAFFITI_STREET.next())
+        assertEquals(ReaderBackground.MIDNIGHT_AURORA, ReaderBackground.RETRO_TERMINAL.next())
+        assertEquals(ReaderBackground.ALBUM_ART, ReaderBackground.COSMIC_VIOLET.next())
+    }
 }

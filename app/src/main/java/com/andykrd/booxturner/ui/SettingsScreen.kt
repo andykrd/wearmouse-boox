@@ -309,7 +309,7 @@ fun SettingsScreen(
                     onClick = {
                         onUpdateSettings { it.copy(readerBackground = it.readerBackground.next()) }
                     },
-                    label = { Text("Background", fontWeight = FontWeight.Medium) },
+                    label = { Text("Theme & art", fontWeight = FontWeight.Medium) },
                     secondaryLabel = { Text(settings.readerBackground.label, color = Color(0xFF38BDF8)) },
                     icon = { Icon(painterResource(R.drawable.ic_visibility), contentDescription = null) },
                     colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF111827))

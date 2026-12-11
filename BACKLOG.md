@@ -1,5 +1,11 @@
 # Boox Turner — Backlog & Release Queue
 
+## Shipped in `v0.9.16-beta`
+1. **`Stealth black` = OFF by default** (`TurnerModels.kt`, `TurnerPreferences.kt`): keeps it as an optional toggle for pitch-dark bedrooms without dimming indicators under a reading lamp.
+2. **Custom OLED Watch Skins & 60fps Page-Turn Animations** (`ReaderScreen.kt`, `SettingsScreen.kt`, `drawable-nodpi/bg_skin_*.webp`):
+   - Added 4 tightly-cropped `480×480` WebP skins (`E-Ink Zen`, `Cyber Neon`, `Graffiti Street`, `Retro Terminal`) paired with per-theme typography (`Serif`, `Monospace > [ NEXT ]`, `Sans`), flash palettes, expanding ripple pulse ring, and tactile spring scale bounce.
+   - Renamed Settings chip to **`Theme & art`**.
+
 ## Shipped in `v0.9.15-beta`
 1. **2nd-finger / palm cancel for resting-finger lift** (`ReaderScreen.kt`): touching a second finger (or covering with palm) while resting cancels the pending lift-to-turn so you can walk away mid-page without turning a page.
 2. **Stop `Next`/`Prev` from hijacking Chromecast onto phone speakers** (`mobile/.../MediaBridgeRepository.kt`): removed the `AudioManager.dispatchMediaKeyEvent` fallback for `NEXT`/`PREVIOUS` when no active phone `MediaSession` exists.

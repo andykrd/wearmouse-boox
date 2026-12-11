@@ -1,8 +1,12 @@
 package com.andykrd.booxturner.ui
 
 import android.graphics.BitmapFactory
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -38,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -51,6 +56,7 @@ import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,7 +78,68 @@ import com.andykrd.booxturner.model.RotaryStepAccumulator
 import com.andykrd.booxturner.model.TurnerSettings
 import com.andykrd.booxturner.shared.TapZoneLayout
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.hypot
+
+private data class ReaderSkinStyle(
+    @DrawableRes val bgDrawableRes: Int? = null,
+    val primaryColor: Color = Color(0xFFCBD5E1),
+    val secondaryColor: Color = Color(0xFF94A3B8),
+    val nextFlashColor: Color = Color(0xFF38BDF8),
+    val prevFlashColor: Color = Color(0xFFFBBF24),
+    val ringIdleColor: Color = Color(0xFF1A1F29),
+    val fontFamily: FontFamily = FontFamily.SansSerif,
+    val nextLabel: String = "NEXT",
+    val prevHintLabel: String = "SWIPE → PREV",
+    val bouncePeakScale: Float = 1.18f
+)
+
+private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) {
+    ReaderBackground.EINK_ZEN -> ReaderSkinStyle(
+        bgDrawableRes = R.drawable.bg_skin_eink_zen,
+        primaryColor = Color(0xFFECE6D8),
+        secondaryColor = Color(0xFFA8A29E),
+        nextFlashColor = Color(0xFFF5EFE6),
+        prevFlashColor = Color(0xFFD6B88D),
+        ringIdleColor = Color.Transparent,
+        fontFamily = FontFamily.Serif
+    )
+
+    ReaderBackground.CYBER_NEON -> ReaderSkinStyle(
+        bgDrawableRes = R.drawable.bg_skin_cyber_neon,
+        primaryColor = Color(0xFFE0F2FE),
+        secondaryColor = Color(0xFF7DD3FC),
+        nextFlashColor = Color(0xFF38BDF8),
+        prevFlashColor = Color(0xFFEC4899),
+        ringIdleColor = Color.Transparent,
+        fontFamily = FontFamily.SansSerif
+    )
+
+    ReaderBackground.GRAFFITI_STREET -> ReaderSkinStyle(
+        bgDrawableRes = R.drawable.bg_skin_graffiti_street,
+        primaryColor = Color(0xFFF8FAFC),
+        secondaryColor = Color(0xFFCBD5E1),
+        nextFlashColor = Color(0xFFFB923C),
+        prevFlashColor = Color(0xFFF43F5E),
+        ringIdleColor = Color.Transparent,
+        fontFamily = FontFamily.SansSerif,
+        bouncePeakScale = 1.24f
+    )
+
+    ReaderBackground.RETRO_TERMINAL -> ReaderSkinStyle(
+        bgDrawableRes = R.drawable.bg_skin_retro_terminal,
+        primaryColor = Color(0xFF4ADE80),
+        secondaryColor = Color(0xFF22C55E),
+        nextFlashColor = Color(0xFF86EFAC),
+        prevFlashColor = Color(0xFFFACC15),
+        ringIdleColor = Color.Transparent,
+        fontFamily = FontFamily.Monospace,
+        nextLabel = "> [ NEXT ]",
+        prevHintLabel = "← SWIPE PREV"
+    )
+
+    else -> ReaderSkinStyle()
+}
 
 @Composable
 fun ReaderScreen(
@@ -117,9 +184,27 @@ fun ReaderScreen(
         }
     }
 
+    val skin = remember(settings.readerBackground) { resolveSkinStyle(settings.readerBackground) }
+    val turnRipple = remember { Animatable(0f) }
+    val turnScale = remember { Animatable(1f) }
+
     LaunchedEffect(lastTurnCounter) {
         if (lastTurnCounter > 0L) {
             flashActive = true
+            launch {
+                turnRipple.snapTo(0f)
+                turnRipple.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing)
+                )
+            }
+            launch {
+                turnScale.snapTo(skin.bouncePeakScale)
+                turnScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.45f, stiffness = 480f)
+                )
+            }
             delay(280L)
             flashActive = false
         }
@@ -186,10 +271,10 @@ fun ReaderScreen(
 
     val ringColor by animateColorAsState(
         targetValue = when {
-            !flashActive -> Color(0xFF1A1F29)
-            lastDirection == PageDirection.NEXT -> Color(0xFF38BDF8)
-            lastDirection == PageDirection.PREVIOUS -> Color(0xFFFBBF24)
-            else -> Color(0xFF1A1F29)
+            !flashActive -> skin.ringIdleColor
+            lastDirection == PageDirection.NEXT -> skin.nextFlashColor
+            lastDirection == PageDirection.PREVIOUS -> skin.prevFlashColor
+            else -> skin.ringIdleColor
         },
         animationSpec = tween(durationMillis = 220),
         label = "ringFlash"
@@ -261,6 +346,20 @@ fun ReaderScreen(
                     }
 
                     ReaderBackground.AMOLED_BLACK -> Unit
+
+                    ReaderBackground.EINK_ZEN,
+                    ReaderBackground.CYBER_NEON,
+                    ReaderBackground.GRAFFITI_STREET,
+                    ReaderBackground.RETRO_TERMINAL -> {
+                        skin.bgDrawableRes?.let { drawableRes ->
+                            Image(
+                                painter = painterResource(drawableRes),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
 
                     ReaderBackground.MIDNIGHT_AURORA -> {
                         Box(
@@ -459,10 +558,16 @@ fun ReaderScreen(
                     .fillMaxSize()
                     .alpha(pageSurfaceAlpha)
             ) {
-                // Subtle OLED border ring for directional feedback
-                val primaryGlyphColor = Color(0xFFCBD5E1)
-                val secondaryGlyphColor = Color(0xFF94A3B8)
+                // Subtle OLED border ring + ripple pulse for directional feedback
+                val primaryGlyphColor = skin.primaryColor
+                val secondaryGlyphColor = skin.secondaryColor
                 val dividerLineColor = Color(0xFF334155)
+                val rippleProgress = turnRipple.value
+                val rippleColor = if (lastDirection == PageDirection.PREVIOUS) {
+                    skin.prevFlashColor
+                } else {
+                    skin.nextFlashColor
+                }
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     if (showTapZones) {
                         when (settings.tapZoneLayout) {
@@ -499,49 +604,67 @@ fun ReaderScreen(
                             }
                         }
                     }
-                    drawCircle(
-                        color = ringColor,
-                        radius = size.minDimension / 2f - 4f,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (flashActive) 5f else 2f)
-                    )
+                    if (rippleProgress in 0.01f..0.99f) {
+                        val minRadius = size.minDimension * 0.16f
+                        val maxRadius = size.minDimension * 0.48f
+                        val radius = minRadius + (maxRadius - minRadius) * rippleProgress
+                        drawCircle(
+                            color = rippleColor.copy(alpha = 0.65f * (1f - rippleProgress)),
+                            radius = radius,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 4f * (1f - rippleProgress) + 1.5f
+                            )
+                        )
+                    }
+                    if (ringColor != Color.Transparent) {
+                        drawCircle(
+                            color = ringColor,
+                            radius = size.minDimension / 2f - 4f,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (flashActive) 5f else 2f)
+                        )
+                    }
                 }
 
                 // Center subtle visual guide
                 if (showTapZones && settings.tapZoneLayout == TapZoneLayout.ALL_NEXT) {
                     Column(
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .scale(turnScale.value),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_chevron_right),
                             contentDescription = "Next",
                             tint = if (flashActive && lastDirection == PageDirection.NEXT) {
-                                Color(0xFF38BDF8)
+                                skin.nextFlashColor
                             } else {
                                 primaryGlyphColor
                             },
                             modifier = Modifier.size(38.dp)
                         )
                         Text(
-                            text = "NEXT",
+                            text = skin.nextLabel,
                             color = if (flashActive && lastDirection == PageDirection.NEXT) {
-                                Color(0xFF38BDF8)
+                                skin.nextFlashColor
                             } else {
                                 primaryGlyphColor
                             },
                             fontSize = 11.sp,
+                            fontFamily = skin.fontFamily,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 1.2.sp
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "SWIPE → PREV",
+                            text = skin.prevHintLabel,
                             color = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
-                                Color(0xFFFBBF24)
+                                skin.prevFlashColor
                             } else {
                                 secondaryGlyphColor
                             },
                             fontSize = 8.sp,
+                            fontFamily = skin.fontFamily,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -559,11 +682,12 @@ fun ReaderScreen(
                             Text(
                                 text = "PREV",
                                 color = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
-                                    Color(0xFFFBBF24)
+                                    skin.prevFlashColor
                                 } else {
                                     secondaryGlyphColor
                                 },
                                 fontSize = 10.sp,
+                                fontFamily = skin.fontFamily,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -571,21 +695,25 @@ fun ReaderScreen(
                             modifier = Modifier.weight(0.72f),
                             contentAlignment = Alignment.Center
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(
+                                modifier = Modifier.scale(turnScale.value),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_chevron_right),
                                     contentDescription = "Next",
                                     tint = if (flashActive && lastDirection == PageDirection.NEXT) {
-                                        Color(0xFF38BDF8)
+                                        skin.nextFlashColor
                                     } else {
                                         primaryGlyphColor
                                     },
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
-                                    text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else "NEXT",
+                                    text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else skin.nextLabel,
                                     color = primaryGlyphColor,
                                     fontSize = 10.sp,
+                                    fontFamily = skin.fontFamily,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -602,21 +730,25 @@ fun ReaderScreen(
                             modifier = Modifier.weight(0.68f),
                             contentAlignment = Alignment.Center
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(
+                                modifier = Modifier.scale(turnScale.value),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_chevron_right),
                                     contentDescription = "Next",
                                     tint = if (flashActive && lastDirection == PageDirection.NEXT) {
-                                        Color(0xFF38BDF8)
+                                        skin.nextFlashColor
                                     } else {
                                         primaryGlyphColor
                                     },
                                     modifier = Modifier.size(38.dp)
                                 )
                                 Text(
-                                    text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else "NEXT",
+                                    text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else skin.nextLabel,
                                     color = primaryGlyphColor,
                                     fontSize = 10.sp,
+                                    fontFamily = skin.fontFamily,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -630,7 +762,7 @@ fun ReaderScreen(
                                     painter = painterResource(R.drawable.ic_chevron_left),
                                     contentDescription = "Previous",
                                     tint = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
-                                        Color(0xFFFBBF24)
+                                        skin.prevFlashColor
                                     } else {
                                         secondaryGlyphColor
                                     },
@@ -640,6 +772,7 @@ fun ReaderScreen(
                                     text = "PREV",
                                     color = secondaryGlyphColor,
                                     fontSize = 9.sp,
+                                    fontFamily = skin.fontFamily,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -661,7 +794,7 @@ fun ReaderScreen(
                                 painter = painterResource(R.drawable.ic_chevron_left),
                                 contentDescription = "Previous",
                                 tint = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
-                                    Color(0xFFFBBF24)
+                                    skin.prevFlashColor
                                 } else {
                                     secondaryGlyphColor
                                 },
@@ -671,6 +804,7 @@ fun ReaderScreen(
                                 text = "PREV",
                                 color = secondaryGlyphColor,
                                 fontSize = 9.sp,
+                                fontFamily = skin.fontFamily,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -679,21 +813,25 @@ fun ReaderScreen(
                         modifier = Modifier.weight(0.68f),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            modifier = Modifier.scale(turnScale.value),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_chevron_right),
                                 contentDescription = "Next",
                                 tint = if (flashActive && lastDirection == PageDirection.NEXT) {
-                                    Color(0xFF38BDF8)
+                                    skin.nextFlashColor
                                 } else {
                                     primaryGlyphColor
                                 },
                                 modifier = Modifier.size(38.dp)
                             )
                             Text(
-                                text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else "NEXT",
+                                text = if (settings.controlMode == ControlMode.BOTH) "TAP / SWIPE" else skin.nextLabel,
                                 color = primaryGlyphColor,
                                 fontSize = 10.sp,
+                                fontFamily = skin.fontFamily,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -701,21 +839,24 @@ fun ReaderScreen(
                 }
             } else if (settings.controlMode == ControlMode.BUTTONS_ONLY) {
                 Column(
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .scale(turnScale.value),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = when {
-                            flashActive && lastDirection == PageDirection.NEXT -> "NEXT"
+                            flashActive && lastDirection == PageDirection.NEXT -> skin.nextLabel
                             flashActive && lastDirection == PageDirection.PREVIOUS -> "PREV"
                             else -> "TOUCH LOCKED"
                         },
                         color = when {
-                            flashActive && lastDirection == PageDirection.NEXT -> Color(0xFF38BDF8)
-                            flashActive && lastDirection == PageDirection.PREVIOUS -> Color(0xFFFBBF24)
+                            flashActive && lastDirection == PageDirection.NEXT -> skin.nextFlashColor
+                            flashActive && lastDirection == PageDirection.PREVIOUS -> skin.prevFlashColor
                             else -> primaryGlyphColor
                         },
                         fontSize = 12.sp,
+                        fontFamily = skin.fontFamily,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 1.2.sp
                     )
@@ -724,12 +865,15 @@ fun ReaderScreen(
                         text = if (settings.rotaryEnabled) "BACK KEY · BEZEL" else "BACK KEY",
                         color = secondaryGlyphColor,
                         fontSize = 9.sp,
+                        fontFamily = skin.fontFamily,
                         fontWeight = FontWeight.Medium
                     )
                 }
             } else {
                 Column(
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .scale(turnScale.value),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
@@ -740,7 +884,7 @@ fun ReaderScreen(
                             painter = painterResource(R.drawable.ic_chevron_left),
                             contentDescription = null,
                             tint = if (flashActive && lastDirection == PageDirection.PREVIOUS) {
-                                Color(0xFFFBBF24)
+                                skin.prevFlashColor
                             } else {
                                 secondaryGlyphColor
                             },
@@ -748,16 +892,17 @@ fun ReaderScreen(
                         )
                         Text(
                             text = when {
-                                flashActive && lastDirection == PageDirection.NEXT -> "NEXT"
+                                flashActive && lastDirection == PageDirection.NEXT -> skin.nextLabel
                                 flashActive && lastDirection == PageDirection.PREVIOUS -> "PREV"
                                 else -> "SWIPE"
                             },
                             color = when {
-                                flashActive && lastDirection == PageDirection.NEXT -> Color(0xFF38BDF8)
-                                flashActive && lastDirection == PageDirection.PREVIOUS -> Color(0xFFFBBF24)
+                                flashActive && lastDirection == PageDirection.NEXT -> skin.nextFlashColor
+                                flashActive && lastDirection == PageDirection.PREVIOUS -> skin.prevFlashColor
                                 else -> primaryGlyphColor
                             },
                             fontSize = 13.sp,
+                            fontFamily = skin.fontFamily,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 1.5.sp
                         )
@@ -765,7 +910,7 @@ fun ReaderScreen(
                             painter = painterResource(R.drawable.ic_chevron_right),
                             contentDescription = null,
                             tint = if (flashActive && lastDirection == PageDirection.NEXT) {
-                                Color(0xFF38BDF8)
+                                skin.nextFlashColor
                             } else {
                                 secondaryGlyphColor
                             },

@@ -50,7 +50,7 @@ class TurnerPreferences(context: Context) {
             dimScreen = prefs.getBoolean(KEY_DIM_SCREEN, false),
             readerBackground = resolvedBackground,
             autoHideHud = prefs.getBoolean(KEY_AUTO_HIDE_HUD, true),
-            stealthBlackout = prefs.getBoolean(KEY_STEALTH_BLACKOUT, true),
+            stealthBlackout = prefs.getBoolean(KEY_STEALTH_BLACKOUT, false),
             backButtonMode = resolvedBackMode,
             musicButtonAction = MusicButtonAction.entries.firstOrNull { it.name == musicActionName }
                 ?: MusicButtonAction.PHONE_PLAYER,
