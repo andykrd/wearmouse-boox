@@ -1,5 +1,8 @@
 # Boox Turner — Backlog & Release Queue
 
+## Shipped in `v0.9.27-beta` (3-Second Living Touch-Down Glide)
+- [x] **3-second Living Touch-Down Glide (`ReaderScreen.kt`)** — when a finger settles on the watch glass to read, the dial/gears/fissures/clouds gently wake up (`140ms` grace → `0.45s` ease-in → `1.45s` calm cruise → `1.1s` velvety deceleration to `0 fps / 0% GPU`) while remaining completely zero-overhead during long holds; immediately yields to swipes, lifts, or bezel input.
+
 ## Shipped in `v0.9.26-beta` (Continuous Bezel Flywheel & Material-Only Shaders without Expanding Rings)
 - [x] **Continuous 60fps Bezel Flywheel Engine (`ReaderScreen.kt`)** — while in Bezel Mode, gears/fissures/clouds now spin continuously at a smooth mechanical cruise (`18°/sec`), smoothly accelerating with flywheel inertia when you spin faster and staying smoothly illuminated with a steady non-blinking perimeter halo across slow dragging or pauses (`2.2s` hold window + direct rim-touch tracking; instant `0ms` exit on center tap/swipe; `0%` idle GPU). Page turns remain strictly driven by actual bezel movement.
 - [x] **Removed distracting expanding tap/swipe rings (`SkinShaders.kt`, `ReaderScreen.kt`)** — stripped expanding shockwave/ripple circles from all 9 AGSL shaders and removed the Canvas fallback ring, keeping pure material-only lighting (incandescent magma surge in obsidian fissures, champagne specular sweep on brass & counter-wheel, orbital neon comet, CRT radar sweep, stardust comet) driven from exact touch bearing.

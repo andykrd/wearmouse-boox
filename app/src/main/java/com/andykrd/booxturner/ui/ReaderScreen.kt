@@ -384,7 +384,52 @@ fun ReaderScreen(
     val bezelGlowAlpha = remember { Animatable(0f) }
     var bezelDir by remember { mutableFloatStateOf(1f) }
     var bezelBoostVel by remember { mutableFloatStateOf(0f) }
+    var restingFingerPressed by remember { mutableStateOf(false) }
+    var restingFingerTick by remember { mutableLongStateOf(0L) }
     val latestMotionStyle by rememberUpdatedState(skin.motionStyle)
+    val latestInvertDirection by rememberUpdatedState(settings.invertDirection)
+
+    // Living Touch-Down Glide (3s): when a finger settles on the glass to read,
+    // the gears/fissures/clouds smoothly wake up for 3 seconds (ease-in -> cruise -> velvety rest)
+    // and then drop back to 0 fps / 0% GPU while the finger stays resting.
+    LaunchedEffect(restingFingerPressed, restingFingerTick, bezelEngaged) {
+        if (!restingFingerPressed || restingFingerTick <= 0L || bezelEngaged) return@LaunchedEffect
+        delay(140L)
+        if (!restingFingerPressed || bezelEngaged || abs(liveDrag.value) > 0.02f) return@LaunchedEffect
+        val totalSec = 3.0f
+        val dirSign = if (latestInvertDirection) -1f else 1f
+        var startNanos = 0L
+        var lastNanos = 0L
+        while (restingFingerPressed && !bezelEngaged) {
+            val frameNanos = withFrameNanos { it }
+            if (startNanos == 0L) {
+                startNanos = frameNanos
+                lastNanos = frameNanos
+                continue
+            }
+            if (abs(liveDrag.value) > 0.02f) break
+            val elapsedSec = (frameNanos - startNanos) / 1_000_000_000f
+            if (elapsedSec >= totalSec) break
+            val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            lastNanos = frameNanos
+            val env = when {
+                elapsedSec < 0.45f -> sin((elapsedSec / 0.45f) * (PI / 2.0)).toFloat()
+                elapsedSec <= 1.90f -> 1f
+                else -> cos(((elapsedSec - 1.90f) / 1.10f) * (PI / 2.0)).toFloat().coerceAtLeast(0f)
+            }
+            when (latestMotionStyle) {
+                SkinMotionStyle.ROTARY_DIAL -> {
+                    bgDialAngle.snapTo(bgDialAngle.value + dirSign * 12f * env * dt)
+                }
+
+                SkinMotionStyle.ZEN_MIST -> {
+                    mistPhase.snapTo(mistPhase.value + dirSign * 0.13f * env * dt)
+                }
+
+                else -> break
+            }
+        }
+    }
 
     LaunchedEffect(bezelActivityTick, rimTouchActive) {
         if (rimTouchActive) {
@@ -978,6 +1023,13 @@ fun ReaderScreen(
                             bezelEngaged = false
                             bezelBoostVel = 0f
                         }
+                        val canRestingBreath = !isRimEdgeTouch &&
+                            (latestOverlayMode == ReaderOverlayMode.THEME_TEST ||
+                                (latestOverlayMode == ReaderOverlayMode.NORMAL && !latestHudOverlayLock))
+                        if (canRestingBreath) {
+                            restingFingerPressed = true
+                            restingFingerTick++
+                        }
                         var maxDragDist = 0f
                         var swipeFired = false
                         var pageSwipeDirection: PageDirection? = null
@@ -988,6 +1040,7 @@ fun ReaderScreen(
                             val event = awaitPointerEvent()
                             if (event.changes.count { it.pressed } >= 2) {
                                 multiTouchCancelled = true
+                                restingFingerPressed = false
                             }
                             if (multiTouchCancelled) {
                                 event.changes.forEach { it.consume() }
@@ -1069,6 +1122,7 @@ fun ReaderScreen(
                                     (!swipeFired && GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs) &&
                                         abs(dx) > abs(dy) * 1.15f && abs(dx) > 6f))
                             if (allowHorizontalFollow) {
+                                restingFingerPressed = false
                                 if (lastTurnWasBezel) lastTurnWasBezel = false
                                 val followSign = if (curSettings.invertDirection) -1f else 1f
                                 val norm = tanh(((dx * followSign) / (swipeThresholdPx * 2.2f)).toDouble()).toFloat()
@@ -1227,6 +1281,7 @@ fun ReaderScreen(
                             }
                         }
                         } finally {
+                            restingFingerPressed = false
                             if (rimActivatedThisGesture) {
                                 rimTouchActive = false
                             }
