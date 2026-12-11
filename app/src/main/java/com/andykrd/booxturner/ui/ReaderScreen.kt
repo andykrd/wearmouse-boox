@@ -180,6 +180,34 @@ private fun resolveSkinStyle(bg: ReaderBackground): ReaderSkinStyle = when (bg) 
         dialStepDegrees = 18f
     )
 
+    ReaderBackground.NIGHT_EMBER -> ReaderSkinStyle(
+        bgDrawableRes = null,
+        primaryColor = Color(0xFFC9A66B),
+        secondaryColor = Color(0xFF947044),
+        nextFlashColor = Color(0xFFF59E42),
+        prevFlashColor = Color(0xFF9A3412),
+        ringIdleColor = Color.Transparent,
+        fontFamily = FontFamily.Serif,
+        nextLabel = "NEXT",
+        bouncePeakScale = 1.015f,
+        motionStyle = SkinMotionStyle.ROTARY_DIAL,
+        dialStepDegrees = 12f
+    )
+
+    ReaderBackground.TITANIUM_ULTRA -> ReaderSkinStyle(
+        bgDrawableRes = null,
+        primaryColor = Color(0xFFE4E9EC),
+        secondaryColor = Color(0xFF98A6AF),
+        nextFlashColor = Color(0xFFFF5A1F),
+        prevFlashColor = Color(0xFFB8DBE5),
+        ringIdleColor = Color.Transparent,
+        fontFamily = FontFamily.SansSerif,
+        nextLabel = "NEXT",
+        bouncePeakScale = 1.025f,
+        motionStyle = SkinMotionStyle.ROTARY_DIAL,
+        dialStepDegrees = 12f
+    )
+
     else -> ReaderSkinStyle()
 }
 
@@ -260,13 +288,16 @@ fun ReaderScreen(
                     ReaderBackground.RETRO_TERMINAL -> 840
                     ReaderBackground.ASTRAL_COMPASS -> 780
                     ReaderBackground.CYBER_NEON -> 760
+                    ReaderBackground.NIGHT_EMBER -> 700
                     ReaderBackground.LIQUID_MERCURY -> 620
+                    ReaderBackground.TITANIUM_ULTRA -> 420
                     else -> 620
                 }
-                val shaderEasing = if (settings.readerBackground == ReaderBackground.LIQUID_MERCURY) {
-                    LinearEasing
-                } else {
-                    FastOutSlowInEasing
+                val shaderEasing = when (settings.readerBackground) {
+                    ReaderBackground.LIQUID_MERCURY,
+                    ReaderBackground.NIGHT_EMBER,
+                    ReaderBackground.TITANIUM_ULTRA -> LinearEasing
+                    else -> FastOutSlowInEasing
                 }
                 launch(NormalMotionScale) {
                     shaderProgress.snapTo(0.004f)
@@ -555,6 +586,28 @@ fun ReaderScreen(
                         val dragVal = if (lastTurnWasBezel) 0f else liveDrag.value
                         LiquidMercuryBackground(
                             flowAngleDeg = bgDialAngle.value + dragVal * 18f,
+                            dragNormalized = dragVal,
+                            flashAlpha = 0f,
+                            accentColor = shaderAccent,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    ReaderBackground.NIGHT_EMBER -> {
+                        val dragVal = if (lastTurnWasBezel) 0f else liveDrag.value
+                        NightEmberBackground(
+                            emberPhaseDeg = bgDialAngle.value + dragVal * 18f,
+                            dragNormalized = dragVal,
+                            flashAlpha = 0f,
+                            accentColor = shaderAccent,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    ReaderBackground.TITANIUM_ULTRA -> {
+                        val dragVal = if (lastTurnWasBezel) 0f else liveDrag.value
+                        TitaniumUltraBackground(
+                            bezelAngleDeg = bgDialAngle.value + dragVal * 18f,
                             dragNormalized = dragVal,
                             flashAlpha = 0f,
                             accentColor = shaderAccent,

@@ -25,6 +25,8 @@ internal enum class SkinShaderPreset {
     EINK_ZEN,
     ASTRAL_COMPASS,
     LIQUID_MERCURY,
+    NIGHT_EMBER,
+    TITANIUM_ULTRA,
     GLASS_RIPPLE
 }
 
@@ -34,6 +36,8 @@ internal fun resolveShaderPreset(bg: ReaderBackground): SkinShaderPreset = when 
     ReaderBackground.EINK_ZEN -> SkinShaderPreset.EINK_ZEN
     ReaderBackground.ASTRAL_COMPASS -> SkinShaderPreset.ASTRAL_COMPASS
     ReaderBackground.LIQUID_MERCURY -> SkinShaderPreset.LIQUID_MERCURY
+    ReaderBackground.NIGHT_EMBER -> SkinShaderPreset.NIGHT_EMBER
+    ReaderBackground.TITANIUM_ULTRA -> SkinShaderPreset.TITANIUM_ULTRA
     ReaderBackground.AMOLED_BLACK -> SkinShaderPreset.NONE
     ReaderBackground.ALBUM_ART,
     ReaderBackground.MIDNIGHT_AURORA,
@@ -126,6 +130,8 @@ internal class SkinShaderPool {
         SkinShaderPreset.EINK_ZEN -> EINK_ZEN_AGSL
         SkinShaderPreset.ASTRAL_COMPASS -> ASTRAL_COMPASS_AGSL
         SkinShaderPreset.LIQUID_MERCURY -> LIQUID_MERCURY_AGSL
+        SkinShaderPreset.NIGHT_EMBER -> NIGHT_EMBER_AGSL
+        SkinShaderPreset.TITANIUM_ULTRA -> TITANIUM_ULTRA_AGSL
         SkinShaderPreset.GLASS_RIPPLE -> GLASS_RIPPLE_AGSL
         SkinShaderPreset.NONE -> GLASS_RIPPLE_AGSL
     }
@@ -339,10 +345,10 @@ half4 main(float2 fragCoord) {
 """
 
 /**
- * ASTRAL COMPASS (designed by GPT 6.2 Astra):
+ * ASTRAL COMPASS v2 (refined by GPT 6 Astra):
  * - Single-sample celestial gravitational ripple radiating from exact touch origin
- * - Narrow silver crest inside sapphire halo that illuminates astrolabe ticks & stars
- * - Rounded-nose orbital shooting-star comet with sparkling stardust grains attached to orbit
+ * - Periodic unit-vector orbital shooting-star comet (zero atan, zero pow, zero seam)
+ * - 73 sparkling stardust grains via integer complex power z^73
  */
 private const val ASTRAL_COMPASS_AGSL = """
 uniform shader contents;
@@ -353,57 +359,103 @@ uniform float uDir;
 uniform float uDrag;
 uniform float3 uAccent;
 
+// Unit complex multiplication: integer harmonics stay periodic at every angle.
+float2 astralMul(float2 a, float2 b) {
+    return float2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+}
+
 half4 main(float2 fragCoord) {
-    float dim = max(min(uResolution.x, uResolution.y), 1.0);
-    float2 center = 0.5 * uResolution;
+    float2 resolution = max(uResolution, float2(1.0));
+    float dim = max(min(resolution.x, resolution.y), 1.0);
+    float2 center = resolution * 0.5;
     float2 rel = (fragCoord - center) / dim;
     float radius = length(rel);
+    float2 radial = rel / max(radius, 0.0001);
     float p = clamp(uProgress, 0.0, 1.0);
-    float env = smoothstep(0.0, 0.085, p) * (1.0 - smoothstep(0.58, 1.0, p));
+    float pull = clamp(uDrag, -1.0, 1.0);
+    float dir = uDir < 0.0 ? -1.0 : 1.0;
+    float env = smoothstep(0.0, 0.065, p)
+              * (1.0 - smoothstep(0.76, 1.0, p));
+    float disk = 1.0 - smoothstep(0.490, 0.500, radius);
+    float material = smoothstep(0.305, 0.325, radius)
+                   * (1.0 - smoothstep(0.490, 0.500, radius));
 
+    // Touch-relative propagation; maximum dial distance is offset + 0.5 dim.
     float2 delta = fragCoord - uOrigin;
     float distPx = length(delta);
-    float reach = 0.50 + length(uOrigin - center) / dim;
-    float wave = distPx / dim - p * reach;
-    float narrow = wave / 0.0075;
-    float broad = wave / 0.025;
-    float crest = exp(-narrow * narrow) * env;
-    float halo = exp(-broad * broad) * env;
     float2 normal = delta / max(distPx, 1.0);
-    float2 sampleAt = clamp(fragCoord - normal * (halo * 0.005 * dim),
-                            float2(0.5), uResolution - float2(0.5));
+    float reach = 0.50 + length(uOrigin - center) / dim;
+    float wave = distPx / dim - p * (reach + 0.035) * 1.40;
+    float c0 = wave / 0.0038;
+    float c1 = (wave + 0.016) / 0.0065;
+    float h0 = (wave + 0.009) / 0.025;
+    float lead = exp(-c0 * c0) * env;
+    float echo = exp(-c1 * c1) * env;
+    float halo = exp(-h0 * h0) * env;
+    // Bound displacement; no source refraction in the central clearing.
+    float displacement = sin(wave * 145.0) * halo * material * 0.0025 * dim;
+    float2 sampleAt = clamp(fragCoord - normal * displacement,
+                            float2(0.5), resolution - float2(0.5));
     half4 src = contents.eval(sampleAt);
     half4 col = half4(src.r, src.g, src.b, src.a);
 
-    float dir = uDir < 0.0 ? -1.0 : 1.0;
-    float tau = 6.2831853;
-    float angle = radius > 0.001 ? atan(rel.y, rel.x) : 0.0;
-    float headAngle = -1.5707963 + dir * (4.72 * p);
-    float signedGap = dir * (angle - headAngle);
-    float gap = signedGap - tau * floor(signedGap / tau + 0.5);
-    float lane = (radius - 0.463) / 0.0038;
-    float orbit = exp(-lane * lane);
-    float nose = gap / 0.031;
-    float head = exp(-nose * nose) * orbit;
-    float tail = smoothstep(-1.30, -0.02, gap) * (1.0 - smoothstep(-0.02, 0.012, gap));
-    tail = tail * tail;
-    float dustLane = (radius - 0.468 - 0.0025 * sin(23.0 * angle)) / 0.0019;
-    float grains = smoothstep(0.71, 0.99, cos(83.0 * angle + sin(9.0 * angle)));
-    float dust = exp(-dustLane * dustLane) * grains * tail;
+    // Start near the touch bearing. Center taps use twelve o'clock.
+    float2 originRel = uOrigin - center;
+    float originLength = length(originRel);
+    float2 start = originLength > 1.0
+                 ? originRel / max(originLength, 1.0) : float2(0.0, -1.0);
+    float travel = dir * 5.20 * p;
+    float2 heading = astralMul(start, float2(cos(travel), sin(travel)));
+    // gap.x = cos(angle - head), gap.y = sin(angle - head).
+    // Clamp only roundoff: exponents must never become positive.
+    float2 gap = float2(dot(radial, heading),
+                        radial.y * heading.x - radial.x * heading.y);
+    float head = exp((clamp(gap.x, -1.0, 1.0) - 1.0) * 920.0);
+    float2 behindA = astralMul(gap, float2(cos(0.13), dir * sin(0.13)));
+    float2 behindB = astralMul(gap, float2(cos(0.36), dir * sin(0.36)));
+    float2 behindC = astralMul(gap, float2(cos(0.70), dir * sin(0.70)));
+    float wakeA = exp((clamp(behindA.x, -1.0, 1.0) - 1.0) * 170.0);
+    float wakeB = exp((clamp(behindB.x, -1.0, 1.0) - 1.0) * 48.0);
+    float wakeC = exp((clamp(behindC.x, -1.0, 1.0) - 1.0) * 24.0);
+    float wake = 0.55 * wakeA + 0.29 * wakeB + 0.12 * wakeC;
+    float laneX = (radius - 0.466) / 0.0032;
+    float orbit = exp(-laneX * laneX);
+    float auraX = (radius - 0.466) / 0.012;
+    float aura = exp(-auraX * auraX);
 
-    float rim = smoothstep(0.408, 0.453, radius) * (1.0 - smoothstep(0.48, 0.493, radius));
-    float pull = clamp(uDrag, -1.0, 1.0);
-    float side = smoothstep(0.05, 0.44, rel.x * sign(pull));
-    float dragLight = 0.16 * abs(pull) * side * rim;
-    float boost = halo * smoothstep(0.30, 0.32, radius) * 0.87
-                + env * rim * (head + tail * 0.32);
+    // 73 grains per revolution. Integer complex powers avoid angle wrapping.
+    float2 z2 = astralMul(radial, radial);
+    float2 z4 = astralMul(z2, z2);
+    float2 z8 = astralMul(z4, z4);
+    float2 z16 = astralMul(z8, z8);
+    float2 z32 = astralMul(z16, z16);
+    float2 z64 = astralMul(z32, z32);
+    float2 z73 = astralMul(astralMul(z64, z8), radial);
+    float grain = smoothstep(0.80, 0.995, z73.x);
+    float shimmer = 0.35 + 0.65 * (0.5 + 0.5 * cos(p * 39.0 + z8.y * 3.0));
+    float dustX = (radius - 0.472 - 0.0022 * z8.y) / 0.0019;
+    float dust = exp(-dustX * dustX) * grain * shimmer * (wakeB + 0.5 * wakeC);
 
-    float3 silver = float3(0.84, 0.93, 1.0);
-    float3 metal = dir > 0.0 ? float3(0.57, 0.79, 1.0) : float3(0.96, 0.70, 0.39);
-    metal = mix(metal, uAccent, 0.28);
-    float3 light = float3(0.14, 0.32, 0.76) * halo * 0.23 + silver * crest * 0.28;
-    light += metal * (env * (orbit * tail * 0.56 + dust * 0.46) + dragLight);
-    light += mix(metal, silver, 0.72) * head * env * 0.92;
+    float rim = smoothstep(0.414, 0.445, radius)
+              * (1.0 - smoothstep(0.485, 0.496, radius));
+    // Pull magnitude kills the sign discontinuity at zero exactly.
+    float side = smoothstep(0.0, 0.90, radial.x * sign(pull));
+    float dragLight = abs(pull) * side * rim;
+    float3 silver = float3(0.89, 0.96, 1.0);
+    float3 sapphire = float3(0.10, 0.24, 0.62);
+    float3 metal = dir > 0.0 ? float3(0.61, 0.80, 1.0)
+                            : float3(1.0, 0.73, 0.37);
+    metal = mix(metal, clamp(uAccent, float3(0.0), float3(1.0)), 0.10);
+    float3 light = disk * (silver * (lead * 0.46 + echo * 0.12)
+                          + sapphire * halo * 0.17);
+    light += env * disk * (silver * head * orbit * 0.80
+                         + metal * (wake * orbit * 0.43
+                                  + head * aura * 0.10 + dust * 0.44));
+    light += mix(metal, silver, 0.65) * dragLight * (0.035 + aura * 0.13);
+    // Multiplication reveals sampled tick/arc/star detail; addition reveals black.
+    float boost = material * (lead * 0.70 + halo * 0.24)
+                + rim * env * (head * aura * 0.30 + wake * orbit * 0.22)
+                + dragLight * 0.16;
     col.rgb = clamp(col.rgb * half(1.0 + boost) + half3(light) * col.a,
                     half3(0.0), half3(col.a));
     return col;
@@ -512,6 +564,175 @@ half4 main(float2 fragCoord) {
     light += mix(metal, pearl, 0.55) * (dragSheen * lane * 0.18);
     float boost = rim * (abs(capillary) * 0.26 + surge * lane * 0.25);
     col.rgb = clamp(col.rgb * half(1.0 + boost) + half3(light) * col.a,
+                    half3(0.0), half3(col.a));
+    return col;
+}
+"""
+
+/**
+ * NIGHT EMBER (designed by GPT 6 Astra):
+ * - Low-glare midnight warm heat-haze wave radiating from exact touch origin
+ * - Stokes existing volcanic obsidian ember fissures without blinding night vision
+ * - Periodic 210-deg cozy copper/amber perimeter surge
+ */
+private const val NIGHT_EMBER_AGSL = """
+uniform shader contents;
+uniform float2 uResolution;
+uniform float2 uOrigin;
+uniform float uProgress;
+uniform float uDir;
+uniform float uDrag;
+uniform float3 uAccent;
+
+half4 main(float2 fragCoord) {
+    float dim = max(min(uResolution.x, uResolution.y), 1.0);
+    float2 center = uResolution * 0.5;
+    float2 rel = (fragCoord - center) / dim;
+    float radius = length(rel);
+    float2 radial = rel / max(radius, 0.0001);
+    float2 tangent = float2(-radial.y, radial.x);
+    float p = clamp(uProgress, 0.0, 1.0);
+    float pull = clamp(uDrag, -1.0, 1.0);
+    float dir = uDir < 0.0 ? -1.0 : 1.0;
+    float env = smoothstep(0.0, 0.12, p)
+              * (1.0 - smoothstep(0.65, 1.0, p));
+
+    // Exact touch origin, including off-center and edge taps.
+    float2 fromTouch = fragCoord - uOrigin;
+    float distancePx = length(fromTouch);
+    float2 normal = fromTouch / max(distancePx, 1.0);
+    float reach = 0.50 + length(uOrigin - center) / dim;
+    float front = p * (reach + 0.04) * 1.35;
+    float wave = distancePx / dim - front;
+    float wideX = wave / 0.043;
+    float crestX = wave / 0.010;
+    float packet = exp(-(wideX * wideX)) * env;
+    float crest = exp(-(crestX * crestX)) * env;
+    float haze = sin(wave * 90.0) * packet;
+
+    float rim = smoothstep(0.335, 0.365, radius)
+              * (1.0 - smoothstep(0.480, 0.495, radius));
+    float disk = 1.0 - smoothstep(0.490, 0.500, radius);
+    float angle = radius > 0.001 ? atan(rel.y, rel.x) : 0.0;
+    float2 originRel = uOrigin - center;
+    float originAngle = length(originRel) > 1.0
+                      ? atan(originRel.y, originRel.x) : -1.5707963;
+    // Soft 210-degree surge, periodic at the atan seam in both directions.
+    float headAngle = originAngle + dir * 3.6651914 * p;
+    float gap = angle - headAngle;
+    float head = exp((cos(gap) - 1.0) * 9.0);
+    float wake = exp((cos(gap + dir * 0.42) - 1.0) * 4.0);
+    float surge = (head * 0.65 + wake * 0.35) * env;
+    float laneX = (radius - 0.415 - 0.006 * sin(3.0 * angle - dir * p * 3.0)) / 0.035;
+    float lane = exp(-(laneX * laneX));
+    float side = smoothstep(-0.12, 0.43, rel.x * sign(pull));
+    float dragGlow = abs(pull) * side * rim;
+
+    // Maximum wave displacement about 1.4 px at 480 px; zero in central disk.
+    float2 offset = normal * (rim * haze * dim * 0.003);
+    offset += tangent * (rim * surge * sin(gap) * dim * 0.0015);
+    offset += tangent * (dragGlow * pull * dim * 0.0008);
+    float2 sampleAt = clamp(fragCoord - offset,
+                            float2(0.5), uResolution - float2(0.5));
+    half4 src = contents.eval(sampleAt);
+    half4 col = half4(src.r, src.g, src.b, src.a);
+
+    float3 amber = float3(0.9608, 0.6196, 0.2588);
+    float3 copper = float3(0.6039, 0.2039, 0.0706);
+    // Keep every accent component active while limiting accidental cold input.
+    float3 accent = clamp(uAccent, float3(0.45, 0.12, 0.0),
+                                   float3(0.97, 0.64, 0.26));
+    float3 ember = mix(dir > 0.0 ? amber : copper, accent, 0.18);
+    float3 crestColor = float3(0.95, 0.62, 0.20);
+    // Multiplication stokes existing fissures; additive light reveals the black-center crest.
+    float stoke = rim * (packet * 0.34 + surge * lane * 0.22 + dragGlow * 0.10);
+    float3 light = crestColor * (crest * 0.060 + packet * 0.010) * disk;
+    light += ember * (surge * rim * lane * 0.055 + dragGlow * lane * 0.030);
+    col.rgb = clamp(col.rgb * half(1.0 + stoke) + half3(light) * col.a,
+                    half3(0.0), half3(col.a));
+    return col;
+}
+"""
+
+/**
+ * TITANIUM ULTRA (designed by GPT 6 Astra):
+ * - Razor-crisp 1-2 px sapphire glass compression crest from exact touch origin
+ * - Tactical International Orange / ice metallic tachometer pulse catching titanium bevels
+ * - Single child sample, periodic cosine lobes (zero atan seam, zero pow calls)
+ */
+private const val TITANIUM_ULTRA_AGSL = """
+uniform shader contents;
+uniform float2 uResolution;
+uniform float2 uOrigin;
+uniform float uProgress;
+uniform float uDir;
+uniform float uDrag;
+uniform float3 uAccent;
+
+half4 main(float2 fragCoord) {
+    float dim = max(min(uResolution.x, uResolution.y), 1.0);
+    float2 center = uResolution * 0.5;
+    float2 rel = (fragCoord - center) / dim;
+    float radius = length(rel);
+    float px = 1.0 / dim;
+    float p = clamp(uProgress, 0.0, 1.0);
+    float pull = clamp(uDrag, -1.0, 1.0);
+    float dir = uDir < 0.0 ? -1.0 : 1.0;
+    float env = smoothstep(0.0, 0.065, p)
+              * (1.0 - smoothstep(0.78, 1.0, p));
+
+    // Exact local touch origin; far edge is crossed by p = 0.76.
+    float2 delta = fragCoord - uOrigin;
+    float distancePx = length(delta);
+    float2 normal = delta / max(distancePx, 1.0);
+    float reach = 0.50 + length(uOrigin - center) / dim;
+    float wave = distancePx / dim - p * reach / 0.76;
+    float crest = (1.0 - smoothstep(0.45 * px, 1.45 * px, abs(wave))) * env;
+    float shoulder = (1.0 - smoothstep(0.50 * px, 1.65 * px,
+                                      abs(wave + 2.0 * px))) * env;
+    float disk = 1.0 - smoothstep(0.490, 0.498, radius);
+    // Subpixel compression only: no blurry multi-sample RGB split.
+    float2 sampleAt = clamp(fragCoord - normal * (crest * 0.65 * disk),
+                            float2(0.5), uResolution - float2(0.5));
+    half4 src = contents.eval(sampleAt);
+    half4 col = half4(src.r, src.g, src.b, src.a);
+
+    float angle = radius > 0.0001 ? atan(rel.y, rel.x) : 0.0;
+    float2 originRel = uOrigin - center;
+    float originAngle = length(originRel) > 1.0
+                      ? atan(originRel.y, originRel.x) : -1.5707963;
+    // Screen y points down, so positive angular movement is clockwise.
+    float headAngle = originAngle + dir * 6.2831853 * p;
+    float gap = angle - headAngle;
+    // Periodic functions eliminate the atan branch-cut seam in both directions.
+    float head = exp((cos(gap) - 1.0) * 420.0);
+    float tail = exp((cos(gap + dir * 0.14) - 1.0) * 85.0);
+    float pulse = (head + 0.24 * tail) * env;
+    float bezel = smoothstep(0.415, 0.419, radius)
+                * (1.0 - smoothstep(0.486, 0.490, radius));
+    float outerBevel = 1.0 - smoothstep(0.8 * px, 2.0 * px, abs(radius - 0.483));
+    float innerBevel = 1.0 - smoothstep(0.6 * px, 1.7 * px, abs(radius - 0.420));
+    float bevel = max(outerBevel, innerBevel);
+    float lane = 1.0 - smoothstep(0.8 * px, 1.8 * px, abs(radius - 0.432));
+
+    // Pull approaches zero continuously. There is no flash during drag-only p=0.
+    float side = smoothstep(0.02, 0.43, rel.x * sign(pull));
+    float dragLight = abs(pull) * side * bezel;
+    float3 orange = float3(1.0, 0.35294118, 0.12156863);
+    float3 ice = float3(0.72156863, 0.85882353, 0.89803922);
+    float3 silver = float3(0.88, 0.95, 1.0);
+    float3 sapphire = float3(0.29, 0.48, 0.65);
+    float3 accent = clamp(uAccent, float3(0.0), float3(1.0));
+    // Matching resolver accents yield exactly International Orange / tactical ice.
+    float3 metal = mix(dir > 0.0 ? orange : ice, accent, 0.22);
+
+    // Multiplication catches existing ticks; additive light also reads on OLED black.
+    float glint = bezel * pulse * 0.85 + dragLight * bevel * 0.14;
+    float3 light = (silver * crest * 0.36 + sapphire * shoulder * 0.09) * disk;
+    light += metal * pulse * bezel * (lane * 0.38 + bevel * 0.24);
+    light += silver * head * env * bezel * bevel * 0.18;
+    light += mix(ice, accent, 0.12) * dragLight * bevel * 0.10;
+    col.rgb = clamp(col.rgb * half(1.0 + glint) + half3(light) * col.a,
                     half3(0.0), half3(col.a));
     return col;
 }
