@@ -394,8 +394,8 @@ fun ReaderScreen(
     // and then drop back to 0 fps / 0% GPU while the finger stays resting.
     LaunchedEffect(restingFingerPressed, restingFingerTick, bezelEngaged) {
         if (!restingFingerPressed || restingFingerTick <= 0L || bezelEngaged) return@LaunchedEffect
-        delay(140L)
-        if (!restingFingerPressed || bezelEngaged || abs(liveDrag.value) > 0.02f) return@LaunchedEffect
+        delay(100L)
+        if (!restingFingerPressed || bezelEngaged) return@LaunchedEffect
         val totalSec = 3.0f
         val dirSign = if (latestInvertDirection) -1f else 1f
         var startNanos = 0L
@@ -407,7 +407,6 @@ fun ReaderScreen(
                 lastNanos = frameNanos
                 continue
             }
-            if (abs(liveDrag.value) > 0.02f) break
             val elapsedSec = (frameNanos - startNanos) / 1_000_000_000f
             if (elapsedSec >= totalSec) break
             val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
@@ -1155,18 +1154,24 @@ fun ReaderScreen(
                                 }
                             }
 
-                            // Continuous interactive follow: NEVER snap back while the finger is still
-                            // moving on the glass (even after the page-turn threshold has fired!).
+                            // Continuous interactive follow: 20px deadzone ignores natural fingertip settle/tremor
+                            // so resting fingers NEVER jitter back-and-forth or cancel the 3s living glide.
+                            val dragDeadzonePx = 20f
                             val allowHorizontalFollow = !curHudLock &&
                                 (effectiveSwipes || (effectiveTaps && curSettings.tapZoneLayout == TapZoneLayout.ALL_NEXT)) &&
                                 (pageSwipeDirection != null ||
                                     (!swipeFired && GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs) &&
-                                        abs(dx) > abs(dy) * 1.15f && abs(dx) > 6f))
+                                        abs(dx) > abs(dy) * 1.15f && abs(dx) > dragDeadzonePx))
                             if (allowHorizontalFollow) {
                                 restingFingerPressed = false
                                 if (lastTurnWasBezel) lastTurnWasBezel = false
                                 val followSign = if (curSettings.invertDirection) -1f else 1f
-                                val norm = tanh(((dx * followSign) / (swipeThresholdPx * 2.2f)).toDouble()).toFloat()
+                                val effectiveDx = when {
+                                    dx > dragDeadzonePx -> dx - dragDeadzonePx
+                                    dx < -dragDeadzonePx -> dx + dragDeadzonePx
+                                    else -> 0f
+                                }
+                                val norm = tanh(((effectiveDx * followSign) / (swipeThresholdPx * 2.2f)).toDouble()).toFloat()
                                 animScope.launch { liveDrag.snapTo(norm) }
                             } else if (!swipeFired && !GestureClassifier.canTriggerSwipeAfterHold(holdElapsedMs) && abs(liveDrag.value) > 0.01f) {
                                 // Resting finger entered hold window -> settle live drag gently to 0

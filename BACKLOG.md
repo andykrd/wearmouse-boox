@@ -1,5 +1,8 @@
 # Boox Turner — Backlog & Release Queue
 
+## Shipped in `v0.9.29-beta` (Rock-Solid Resting-Finger Glide & Zero Fingertip Micro-Jitter)
+- [x] **Eliminated fingertip settle micro-jitter (`ReaderScreen.kt`)** — raised live-drag engagement deadzone from `6 px` to `20 px` with smooth zero-jump subtraction and removed the hair-trigger `liveDrag` cancel check from the 3-second resting-finger glide, so placing a finger down triggers the smooth 3s glide 100% reliably with zero back-and-forth micro-oscillation.
+
 ## Shipped in `v0.9.28-beta` (Living HUD Reveal Glide)
 - [x] **2.6-second Living HUD Reveal Glide (`ReaderScreen.kt`)** — whenever the HUD opens (swipe up from Zen mode, app launch, or applying a theme), the dial/fissures/clouds smoothly wake up (`0.4s` ease-in → `1.25s` cruise → `0.95s` velvety rest back to `0 fps / 0% GPU`) and immediately yield to touch, swipe, or bezel input.
 
